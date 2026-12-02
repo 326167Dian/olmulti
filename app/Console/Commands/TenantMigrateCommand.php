@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class TenantMigrateCommand extends Command
 {
@@ -38,7 +39,13 @@ class TenantMigrateCommand extends Command
             DB::purge('tenant');
             DB::setDefaultConnection('tenant');
 
-            Artisan::call($this->option('fresh') ? 'migrate:fresh' : 'migrate', [
+            if ($this->option('fresh')) {
+                Schema::connection('tenant')->dropAllTables();
+            }
+
+            $this->loadSchemaDumpIfNeeded();
+
+            Artisan::call('migrate', [
                 '--database' => 'tenant',
                 '--force' => true,
                 '--seed' => (bool) $this->option('seed'),
@@ -48,5 +55,79 @@ class TenantMigrateCommand extends Command
         $this->info('Selesai.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Pengganti mekanisme schema-dump bawaan Laravel (MySqlSchemaState), yang
+     * shell out ke binary "mysql" lewat proc_open -- banyak shared hosting
+     * (termasuk hosting produksi project ini) men-disable proc_open demi
+     * keamanan, jadi dump dimuat lewat PDO langsung (DB::unprepared), bukan
+     * proses eksternal. Hanya jalan kalau tabel migrations belum ada (DB
+     * benar-benar kosong), sama seperti kondisi yang memicu mekanisme aslinya.
+     */
+    private function loadSchemaDumpIfNeeded(): void
+    {
+        if (Schema::connection('tenant')->hasTable('migrations')) {
+            return;
+        }
+
+        $dump = database_path('schema/tenant-schema.sql');
+
+        if (! file_exists($dump)) {
+            return;
+        }
+
+        $connection = DB::connection('tenant');
+
+        foreach ($this->splitSqlStatements(file_get_contents($dump)) as $statement) {
+            $connection->unprepared($statement);
+        }
+    }
+
+    /**
+     * Pecah file dump mysqldump jadi statement satu per satu, termasuk yang
+     * memakai "DELIMITER" (dipakai mysqldump untuk trigger/stored routine
+     * supaya titik koma di dalam body-nya tidak dianggap akhir statement).
+     * "DELIMITER" itu sendiri bukan SQL asli -- cuma dipahami client "mysql"
+     * -- makanya tidak bisa dieksekusi lewat PDO dan harus ditangani manual.
+     *
+     * @return list<string>
+     */
+    private function splitSqlStatements(string $sql): array
+    {
+        $delimiter = ';';
+        $statements = [];
+        $buffer = '';
+
+        foreach (preg_split('/\r?\n/', $sql) as $line) {
+            $trimmed = trim($line);
+
+            if (preg_match('/^DELIMITER\s+(\S+)/i', $trimmed, $matches)) {
+                $delimiter = $matches[1];
+
+                continue;
+            }
+
+            $buffer .= $line . "\n";
+            $bufferTrimmed = rtrim($buffer);
+
+            if ($bufferTrimmed !== '' && str_ends_with($bufferTrimmed, $delimiter)) {
+                $statement = trim(substr($bufferTrimmed, 0, -strlen($delimiter)));
+
+                if ($statement !== '') {
+                    $statements[] = $statement;
+                }
+
+                $buffer = '';
+            }
+        }
+
+        $remaining = trim($buffer);
+
+        if ($remaining !== '') {
+            $statements[] = $remaining;
+        }
+
+        return $statements;
     }
 }
