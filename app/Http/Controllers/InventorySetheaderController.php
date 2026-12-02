@@ -84,21 +84,21 @@ class InventorySetheaderController extends Controller
             if ($setheader->logo && Storage::disk('public')->exists($setheader->logo)) {
                 Storage::disk('public')->delete($setheader->logo);
             }
-            $validated['logo'] = $request->file('logo')->store('setheader', 'public');
+            $validated['logo'] = $request->file('logo')->store(tenant_storage_dir('setheader'), 'public');
         }
 
         if ($request->hasFile('tandatangan')) {
             if ($setheader->tandatangan && Storage::disk('public')->exists($setheader->tandatangan)) {
                 Storage::disk('public')->delete($setheader->tandatangan);
             }
-            $validated['tandatangan'] = $request->file('tandatangan')->store('setheader', 'public');
+            $validated['tandatangan'] = $request->file('tandatangan')->store(tenant_storage_dir('setheader'), 'public');
         }
 
         if ($request->hasFile('capapotek')) {
             if ($setheader->capapotek && Storage::disk('public')->exists($setheader->capapotek)) {
                 Storage::disk('public')->delete($setheader->capapotek);
             }
-            $validated['capapotek'] = $request->file('capapotek')->store('setheader', 'public');
+            $validated['capapotek'] = $request->file('capapotek')->store(tenant_storage_dir('setheader'), 'public');
         }
 
         $setheader->update($validated);

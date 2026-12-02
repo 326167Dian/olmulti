@@ -819,13 +819,13 @@ class OrderController extends Controller
             // Foto & catatan penyerahan (opsional) saat pesanan ditandai Selesai
             if ($validatedData['status'] === 'Selesai') {
                 if ($request->hasFile('image')) {
-                    if (!Storage::disk('public')->exists('penyerahan')) {
-                        Storage::disk('public')->makeDirectory('penyerahan');
+                    if (!Storage::disk('public')->exists(tenant_storage_dir('penyerahan'))) {
+                        Storage::disk('public')->makeDirectory(tenant_storage_dir('penyerahan'));
                     }
                     if ($order->image && Storage::disk('public')->exists($order->image)) {
                         Storage::disk('public')->delete($order->image);
                     }
-                    $order->image = $request->file('image')->store('penyerahan', 'public');
+                    $order->image = $request->file('image')->store(tenant_storage_dir('penyerahan'), 'public');
                 }
                 if ($request->filled('catatan')) {
                     $order->catatan = $request->input('catatan');
@@ -1055,10 +1055,10 @@ class OrderController extends Controller
         DB::beginTransaction();
         try {
             // Simpan bukti pembayaran yang diupload pelanggan
-            if (!Storage::disk('public')->exists('bukti-pembayaran')) {
-                Storage::disk('public')->makeDirectory('bukti-pembayaran');
+            if (!Storage::disk('public')->exists(tenant_storage_dir('bukti-pembayaran'))) {
+                Storage::disk('public')->makeDirectory(tenant_storage_dir('bukti-pembayaran'));
             }
-            $order->bukti_pembayaran = $request->file('bukti_pembayaran')->store('bukti-pembayaran', 'public');
+            $order->bukti_pembayaran = $request->file('bukti_pembayaran')->store(tenant_storage_dir('bukti-pembayaran'), 'public');
 
             // Update status dan tipe pembayaran lebih dulu
             $order->tipe_pembayaran = 'Qris';

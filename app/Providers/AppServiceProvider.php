@@ -35,9 +35,16 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        View::share('companySetting', CompanySetting::first() ?? new CompanySetting());
-        View::share('jenisobat', JenisObat::get());
-        View::share('kategori', Category::get());
+        // View::share di sini (boot provider) berjalan SEBELUM middleware IdentifyTenant
+        // sempat mengalihkan koneksi DB ke tenant yang benar -- kalau query dijalankan
+        // eager di sini, hasilnya selalu data dari koneksi default (.env DB_DATABASE),
+        // bukan tenant yang sedang diakses. Makanya dibungkus View::composer('*', ...)
+        // supaya query baru jalan saat view dirender, yaitu setelah middleware selesai.
+        View::composer('*', function ($view) {
+            $view->with('companySetting', CompanySetting::first() ?? new CompanySetting());
+            $view->with('jenisobat', JenisObat::get());
+            $view->with('kategori', Category::get());
+        });
         View::composer('*', function ($view) {
             $cartCount = 0;
             $cartTotal = 0;

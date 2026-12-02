@@ -81,7 +81,7 @@ class InventorySwamedikasiController extends Controller
 
         $obatItems = $this->resolveObatItems($request->input('obat_kd', []), $request->input('aturan_pakai', []));
 
-        $fotoPath = $request->hasFile('foto') ? $request->file('foto')->store('riwayat_pelanggan', 'public') : '';
+        $fotoPath = $request->hasFile('foto') ? $request->file('foto')->store(tenant_storage_dir('riwayat_pelanggan'), 'public') : '';
 
         DB::transaction(function () use ($validated, $obatItems, $fotoPath) {
             $riwayat = RiwayatPelanggan::create([
@@ -140,7 +140,7 @@ class InventorySwamedikasiController extends Controller
             if ($riwayat->foto) {
                 Storage::disk('public')->delete($riwayat->foto);
             }
-            $riwayatData['foto'] = $request->file('foto')->store('riwayat_pelanggan', 'public');
+            $riwayatData['foto'] = $request->file('foto')->store(tenant_storage_dir('riwayat_pelanggan'), 'public');
         } elseif ($request->boolean('hapus_foto')) {
             if ($riwayat->foto) {
                 Storage::disk('public')->delete($riwayat->foto);
@@ -190,7 +190,7 @@ class InventorySwamedikasiController extends Controller
         ];
 
         if ($request->hasFile('foto2')) {
-            $data['foto2'] = $request->file('foto2')->store('riwayat_pelanggan', 'public');
+            $data['foto2'] = $request->file('foto2')->store(tenant_storage_dir('riwayat_pelanggan'), 'public');
         }
 
         $riwayat->update($data);

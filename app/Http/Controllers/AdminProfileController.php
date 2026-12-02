@@ -28,8 +28,8 @@ class AdminProfileController extends Controller
 
         $admin = Auth::user();
 
-        if (!Storage::disk('public')->exists('avatars')) {
-            Storage::disk('public')->makeDirectory('avatars');
+        if (!Storage::disk('public')->exists(tenant_storage_dir('avatars'))) {
+            Storage::disk('public')->makeDirectory(tenant_storage_dir('avatars'));
         }
 
         // Hapus foto lama jika ada
@@ -37,7 +37,7 @@ class AdminProfileController extends Controller
             Storage::disk('public')->delete($admin->foto);
         }
 
-        $admin->foto = $request->file('foto')->store('avatars', 'public');
+        $admin->foto = $request->file('foto')->store(tenant_storage_dir('avatars'), 'public');
         $admin->save();
 
         return redirect()->route('admin.profile.edit')->with('success', 'Foto profil berhasil diperbarui.');

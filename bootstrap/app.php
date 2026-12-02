@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('stok:sinkronisasi')->dailyAt('02:00');
     })
     ->withMiddleware(function (Middleware $middleware): void {
+        // Harus paling pertama: tentukan apotek dari domain sebelum session/auth jalan.
+        $middleware->prepend(\App\Http\Middleware\IdentifyTenant::class);
         $middleware->append([
             \App\Http\Middleware\PreventBackHistory::class,
             \App\Http\Middleware\CaptureResellerReferral::class,

@@ -39,7 +39,7 @@ class BannerController extends Controller
 
         // Simpan file foto jika diupload
         if ($request->hasFile('foto')) {
-            $validated['foto'] = $request->file('foto')->store('banners', 'public');
+            $validated['foto'] = $request->file('foto')->store(tenant_storage_dir('banners'), 'public');
         }
 
         Banner::create($validated);
@@ -84,7 +84,7 @@ class BannerController extends Controller
             }
 
             // Simpan file baru
-            $validated['foto'] = $request->file('foto')->store('banners', 'public');
+            $validated['foto'] = $request->file('foto')->store(tenant_storage_dir('banners'), 'public');
         }
 
         $banner->update($validated);

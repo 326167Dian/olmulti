@@ -59,15 +59,15 @@ class ProductController extends Controller
             'gambar_produk' => 'required|image|mimes:jpg,jpeg,png|max:2048',
         ]);
 
-        if (!Storage::disk('public')->exists('product')) {
-            Storage::disk('public')->makeDirectory('product');
+        if (!Storage::disk('public')->exists(tenant_storage_dir('product'))) {
+            Storage::disk('public')->makeDirectory(tenant_storage_dir('product'));
         }
 
         if ($product->image && Storage::disk('public')->exists($product->image)) {
             Storage::disk('public')->delete($product->image);
         }
 
-        $product->image = $request->file('gambar_produk')->store('product', 'public');
+        $product->image = $request->file('gambar_produk')->store(tenant_storage_dir('product'), 'public');
         $product->updated_by = Auth::id();
         $product->save();
 
@@ -455,8 +455,8 @@ class ProductController extends Controller
         // Cek jika ada file gambar baru yang diupload
         if ($request->hasFile('gambar_produk')) {
             // Pastikan folder 'product' di disk 'public' tersedia
-            if (!Storage::disk('public')->exists('product')) {
-                Storage::disk('public')->makeDirectory('product');
+            if (!Storage::disk('public')->exists(tenant_storage_dir('product'))) {
+                Storage::disk('public')->makeDirectory(tenant_storage_dir('product'));
             }
 
             // Hapus gambar lama jika ada
@@ -464,8 +464,8 @@ class ProductController extends Controller
                 Storage::disk('public')->delete($product->image);
             }
 
-            // Simpan gambar baru ke dalam folder 'product'
-            $path = $request->file('gambar_produk')->store('product', 'public');
+            // Simpan gambar baru ke dalam folder tenant/product
+            $path = $request->file('gambar_produk')->store(tenant_storage_dir('product'), 'public');
             $product->image = $path;
         }
 

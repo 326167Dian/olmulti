@@ -48,17 +48,17 @@ class CompanySettingController extends Controller
 
         // Simpan file logo jika diupload
         if ($request->hasFile('logo')) {
-            $validated['logo'] = $request->file('logo')->store('logos', 'public');
+            $validated['logo'] = $request->file('logo')->store(tenant_storage_dir('logos'), 'public');
         }
 
         // Simpan gambar QRIS jika diupload
         if ($request->hasFile('qris_image')) {
-            $validated['qris_image'] = $request->file('qris_image')->store('qris', 'public');
+            $validated['qris_image'] = $request->file('qris_image')->store(tenant_storage_dir('qris'), 'public');
         }
 
         // Simpan file suara notifikasi jika diupload
         if ($request->hasFile('notification_sound')) {
-            $validated['notification_sound'] = $request->file('notification_sound')->store('sounds', 'public');
+            $validated['notification_sound'] = $request->file('notification_sound')->store(tenant_storage_dir('sounds'), 'public');
         }
 
         CompanySetting::create($validated);
@@ -97,7 +97,7 @@ class CompanySettingController extends Controller
             if ($companySetting->logo) {
                 Storage::disk('public')->delete($companySetting->logo);
             }
-            $validated['logo'] = $request->file('logo')->store('logos', 'public');
+            $validated['logo'] = $request->file('logo')->store(tenant_storage_dir('logos'), 'public');
         }
 
         // Hapus gambar QRIS lama dan simpan yang baru jika diupload
@@ -105,7 +105,7 @@ class CompanySettingController extends Controller
             if ($companySetting->qris_image) {
                 Storage::disk('public')->delete($companySetting->qris_image);
             }
-            $validated['qris_image'] = $request->file('qris_image')->store('qris', 'public');
+            $validated['qris_image'] = $request->file('qris_image')->store(tenant_storage_dir('qris'), 'public');
         }
 
         // Hapus suara notifikasi lama dan simpan yang baru jika diupload
@@ -113,7 +113,7 @@ class CompanySettingController extends Controller
             if ($companySetting->notification_sound) {
                 Storage::disk('public')->delete($companySetting->notification_sound);
             }
-            $validated['notification_sound'] = $request->file('notification_sound')->store('sounds', 'public');
+            $validated['notification_sound'] = $request->file('notification_sound')->store(tenant_storage_dir('sounds'), 'public');
         }
 
         $companySetting->update($validated);

@@ -94,12 +94,12 @@ class ArticleController extends Controller
 
         if ($request->hasFile('thumbnail')) {
             // Pastikan folder thumbnails ada
-            if (!Storage::disk('public')->exists('thumbnail')) {
-                Storage::disk('public')->makeDirectory('thumbnail');
+            if (!Storage::disk('public')->exists(tenant_storage_dir('thumbnail'))) {
+                Storage::disk('public')->makeDirectory(tenant_storage_dir('thumbnail'));
             }
 
             // Simpan file
-            $path = $request->file('thumbnail')->store('thumbnail', 'public');
+            $path = $request->file('thumbnail')->store(tenant_storage_dir('thumbnail'), 'public');
             $article->thumbnail = $path;
         }
 
@@ -145,15 +145,15 @@ class ArticleController extends Controller
         $article->status = $request->status;
 
         if ($request->hasFile('thumbnail')) {
-            if (!Storage::disk('public')->exists('thumbnail')) {
-                Storage::disk('public')->makeDirectory('thumbnail');
+            if (!Storage::disk('public')->exists(tenant_storage_dir('thumbnail'))) {
+                Storage::disk('public')->makeDirectory(tenant_storage_dir('thumbnail'));
             }
 
             if ($article->thumbnail && Storage::disk('public')->exists($article->thumbnail)) {
                 Storage::disk('public')->delete($article->thumbnail);
             }
 
-            $path = $request->file('thumbnail')->store('thumbnail', 'public');
+            $path = $request->file('thumbnail')->store(tenant_storage_dir('thumbnail'), 'public');
             $article->thumbnail = $path;
         }
 
