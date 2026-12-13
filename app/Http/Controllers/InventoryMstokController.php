@@ -322,35 +322,16 @@ class InventoryMstokController extends Controller
 
     /** Ports act=edit -- Riwayat Penjualan + Riwayat Pembelian untuk satu item. */
     /**
-     * CATATAN PENTING (2026-12-14): percobaan awal menyamakan selisih
-     * totalMasuk/totalKeluar dengan memakai ledger `batch` (menambahkan baris
-     * `batch` yang tak berpasangan trkasir/trbmasuk) TERNYATA SALAH ARAH untuk
-     * barang lama. Dicek langsung di produksi (item "Gastrucid Sirup 60 ml",
-     * aptarunika.my.id): tabel `batch` baru mulai ditulis konsisten sejak field
-     * No Batch wajib diisi di kasir (sekitar 2026-09 utk penjualan, 2026-03 utk
-     * pembelian) -- lihat `Batch::create()` yang dibungkus `if ($noBatch !== '')`
-     * di InventoryTrkasirController. Transaksi SEBELUM tanggal itu (mayoritas
-     * untuk barang lama) tercatat lengkap di trbmasuk_detail/trkasir_detail TAPI
-     * TIDAK PERNAH masuk ke `batch` sama sekali -- kebalikan dari anggapan
-     * "batch lebih lengkap" di komentar SinkronisasiStokBarang/
-     * InventoryTrkasirController::sinkronisasiStok() (itu valid untuk 383+696
-     * baris migrasi yang disebut di sana, TAPI tidak berarti `batch` selalu
-     * superset untuk semua barang). Jadi tidak ada satu pun dari dua formula
-     * (trbmasuk_detail-trkasir_detail SAJA, atau `batch` SAJA) yang bisa
-     * dipercaya penuh sebagai "jumlah masuk/keluar sebenarnya" untuk barang
-     * yang riwayatnya melintasi masa transisi itu.
-     *
-     * Pendekatan yang dipakai di sini: JANGAN coba menerka ulang riwayat dari
-     * sumber yang tidak lengkap. Tetap tampilkan riwayat asli dari
-     * trbmasuk_detail/trkasir_detail apa adanya (sumber paling lengkap untuk
-     * baris per baris), lalu tambahkan SATU baris "Penyesuaian / Saldo Tidak
-     * Tercatat" sebesar selisih antara `stok_barang` aktual dan
-     * (totalMasukTercatat - totalKeluarTercatat). Ini menjamin
-     * totalMasuk - totalKeluar == stok_barang SELALU (sesuai permintaan: data
-     * akurat, selisih sama), tanpa mengarang baris riwayat palsu dan tanpa
-     * perlu menilai `batch` lagi. Baris penyesuaian ini transparan (diberi
-     * keterangan jelas) supaya konsumen/kasir tidak bingung kenapa ada baris
-     * tanpa detail transaksi.
+     * CATATAN (2026-12-14): sempat dicoba menambahkan baris buatan
+     * "Penyesuaian / Saldo Tidak Tercatat" supaya totalMasuk-totalKeluar selalu
+     * sama dengan stok_barang -- DIBATALKAN atas permintaan user, karena baris
+     * tanpa No Transaksi/id Transaksi tidak bisa dipakai untuk menelusuri ke
+     * pelanggan ("saya pasti kalah kalau berdebat dengan customer"). Halaman
+     * ini sekarang murni menampilkan riwayat transaksi ASLI dari
+     * trbmasuk_detail/trkasir_detail apa adanya -- kalau totalnya tidak sama
+     * dengan stok_barang, itu sinyal nyata bahwa stok_barang butuh dikoreksi
+     * lewat Stok Opname (lihat [[project_stok_sinkronisasi]] di memory), bukan
+     * sesuatu yang perlu "diseragamkan" di tampilan.
      */
     public function riwayat(string $kdBarang)
     {
@@ -368,7 +349,7 @@ class InventoryMstokController extends Controller
             )
             ->get();
 
-        $totalKeluarTercatat = (float) TrkasirDetail::where('kd_barang', $kdBarang)->sum('qty_dtrkasir');
+        $totalKeluar = (float) TrkasirDetail::where('kd_barang', $kdBarang)->sum('qty_dtrkasir');
 
         $pembelian = TrbmasukDetail::query()
             ->join('trbmasuk', 'trbmasuk.kd_trbmasuk', '=', 'trbmasuk_detail.kd_trbmasuk')
@@ -377,49 +358,7 @@ class InventoryMstokController extends Controller
             ->select('trbmasuk_detail.*', 'trbmasuk.ket_trbmasuk', 'trbmasuk.nm_supplier', 'trbmasuk.petugas', 'trbmasuk.tgl_trbmasuk')
             ->get();
 
-        $totalMasukTercatat = (float) TrbmasukDetail::where('kd_barang', $kdBarang)->sum('qty_dtrbmasuk');
-
-        // Selisih positif = stok aktual LEBIH BESAR dari riwayat tercatat (mis.
-        // saldo awal/stok opname yang tidak pernah jadi baris trbmasuk) -> masuk
-        // sebagai baris "Masuk". Selisih negatif = stok aktual LEBIH KECIL (mis.
-        // retur/rusak/opname turun yang tidak tercatat) -> masuk sebagai "Keluar".
-        $penyesuaian = (float) $barang->stok_barang - ($totalMasukTercatat - $totalKeluarTercatat);
-
-        $totalMasuk = $totalMasukTercatat;
-        $totalKeluar = $totalKeluarTercatat;
-
-        if ($penyesuaian > 0) {
-            $pembelian->prepend((object) [
-                'id_dtrbmasuk' => null,
-                'kd_trbmasuk' => '-',
-                'ket_trbmasuk' => 'Penyesuaian / Saldo Tidak Tercatat',
-                'nm_supplier' => '-',
-                'petugas' => '-',
-                'hnasat_dtrbmasuk' => 0,
-                'diskon' => 0,
-                'hrgsat_dtrbmasuk' => 0,
-                'tgl_trbmasuk' => '-',
-                'qty_dtrbmasuk' => $penyesuaian,
-                'no_batch' => '-',
-                'exp_date' => '-',
-            ]);
-            $totalMasuk += $penyesuaian;
-        } elseif ($penyesuaian < 0) {
-            $penjualan->prepend((object) [
-                'tgl_trkasir' => '-',
-                'kd_trkasir' => '-',
-                'nm_pelanggan' => '-',
-                'petugas' => 'Penyesuaian / Saldo Tidak Tercatat',
-                'kodetx' => '-',
-                'nmbrg_dtrkasir' => $barang->nm_barang,
-                'sat_dtrkasir' => $barang->sat_barang,
-                'hrgjual_dtrkasir' => 0,
-                'qty_dtrkasir' => -$penyesuaian,
-                'no_batch' => '-',
-                'exp_date' => '-',
-            ]);
-            $totalKeluar += -$penyesuaian;
-        }
+        $totalMasuk = (float) TrbmasukDetail::where('kd_barang', $kdBarang)->sum('qty_dtrbmasuk');
 
         return view('inventory.mstok.riwayat', [
             'judul' => 'Inventory',
