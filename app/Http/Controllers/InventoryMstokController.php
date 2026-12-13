@@ -321,6 +321,16 @@ class InventoryMstokController extends Controller
     }
 
     /** Ports act=edit -- Riwayat Penjualan + Riwayat Pembelian untuk satu item. */
+    /**
+     * Ikut menampilkan baris ledger `batch` yang TIDAK punya pasangan trkasir/
+     * trbmasuk (sisa era migrasi sebelum trbmasuk_detail/trkasir_detail dipakai
+     * konsisten -- lihat catatan di SinkronisasiStokBarang). Tanpa ini, Total
+     * Keluar/Masuk yang ditampilkan di halaman ini bisa selisih dari
+     * `barang.stok_barang` (yang dihitung dari SELURUH ledger `batch`, termasuk
+     * baris itu), membuat halaman terlihat salah padahal stok_barang-nya benar.
+     * Baris tambahan ini diberi label "Riwayat Migrasi" pada kolom yang memang
+     * tidak tersedia di `batch` (supplier/konsumen/kasir/harga).
+     */
     public function riwayat(string $kdBarang)
     {
         $barang = Product::where('kd_barang', $kdBarang)->firstOrFail();
@@ -328,8 +338,6 @@ class InventoryMstokController extends Controller
         $penjualan = TrkasirDetail::query()
             ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
             ->where('trkasir_detail.kd_barang', $kdBarang)
-            ->orderByDesc('trkasir.tgl_trkasir')
-            ->orderByDesc('trkasir.id_trkasir')
             ->select(
                 'trkasir.tgl_trkasir', 'trkasir.kd_trkasir', 'trkasir.nm_pelanggan', 'trkasir.petugas', 'trkasir.kodetx',
                 'trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.sat_dtrkasir', 'trkasir_detail.hrgjual_dtrkasir',
@@ -337,16 +345,66 @@ class InventoryMstokController extends Controller
             )
             ->get();
 
-        $totalKeluar = (float) TrkasirDetail::where('kd_barang', $kdBarang)->sum('qty_dtrkasir');
+        $penjualanBatch = DB::table('batch')
+            ->where('kd_barang', $kdBarang)
+            ->where('status', 'keluar')
+            ->whereNotExists(function ($q) {
+                $q->select(DB::raw(1))->from('trkasir')->whereColumn('trkasir.kd_trkasir', 'batch.kd_transaksi');
+            })
+            ->get()
+            ->map(fn ($b) => (object) [
+                'tgl_trkasir' => $b->tgl_transaksi,
+                'kd_trkasir' => $b->kd_transaksi,
+                'nm_pelanggan' => null,
+                'petugas' => 'Riwayat Migrasi',
+                'kodetx' => null,
+                'hrgjual_dtrkasir' => null,
+                'qty_dtrkasir' => $b->qty,
+                'no_batch' => $b->no_batch,
+                'exp_date' => $b->exp_date,
+            ]);
+
+        $penjualan = $penjualan->concat($penjualanBatch)
+            ->sortByDesc('tgl_trkasir')
+            ->values();
+
+        $totalKeluar = (float) TrkasirDetail::where('kd_barang', $kdBarang)->sum('qty_dtrkasir')
+            + (float) $penjualanBatch->sum('qty_dtrkasir');
 
         $pembelian = TrbmasukDetail::query()
             ->join('trbmasuk', 'trbmasuk.kd_trbmasuk', '=', 'trbmasuk_detail.kd_trbmasuk')
             ->where('trbmasuk_detail.kd_barang', $kdBarang)
-            ->orderByDesc('trbmasuk_detail.id_dtrbmasuk')
             ->select('trbmasuk_detail.*', 'trbmasuk.ket_trbmasuk', 'trbmasuk.nm_supplier', 'trbmasuk.petugas', 'trbmasuk.tgl_trbmasuk')
             ->get();
 
-        $totalMasuk = (float) TrbmasukDetail::where('kd_barang', $kdBarang)->sum('qty_dtrbmasuk');
+        $pembelianBatch = DB::table('batch')
+            ->where('kd_barang', $kdBarang)
+            ->where('status', 'masuk')
+            ->whereNotExists(function ($q) {
+                $q->select(DB::raw(1))->from('trbmasuk')->whereColumn('trbmasuk.kd_trbmasuk', 'batch.kd_transaksi');
+            })
+            ->get()
+            ->map(fn ($b) => (object) [
+                'id_dtrbmasuk' => null,
+                'kd_trbmasuk' => $b->kd_transaksi,
+                'ket_trbmasuk' => 'Riwayat Migrasi',
+                'nm_supplier' => null,
+                'petugas' => null,
+                'hnasat_dtrbmasuk' => 0,
+                'diskon' => 0,
+                'hrgsat_dtrbmasuk' => 0,
+                'tgl_trbmasuk' => $b->tgl_transaksi,
+                'qty_dtrbmasuk' => $b->qty,
+                'no_batch' => $b->no_batch,
+                'exp_date' => $b->exp_date,
+            ]);
+
+        $pembelian = $pembelian->concat($pembelianBatch)
+            ->sortByDesc('tgl_trbmasuk')
+            ->values();
+
+        $totalMasuk = (float) TrbmasukDetail::where('kd_barang', $kdBarang)->sum('qty_dtrbmasuk')
+            + (float) $pembelianBatch->sum('qty_dtrbmasuk');
 
         return view('inventory.mstok.riwayat', [
             'judul' => 'Inventory',
