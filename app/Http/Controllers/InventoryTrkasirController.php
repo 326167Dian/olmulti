@@ -179,16 +179,24 @@ class InventoryTrkasirController extends Controller
             // "UPDATE t FROM t JOIN ..." (itu sintaks SQL Server) -- multi-table UPDATE
             // di MySQL langsung "UPDATE t JOIN ... SET ...", tanpa FROM. "FROM barang b"
             // ditambahkan terpisah HANYA di query SELECT di bawah.
+            // Diubah 2026-12-14: tombol SINKRONISASI kini memakai rumus yang dipahami
+            // pengguna -- stok = SUM(trbmasuk_detail.qty) - SUM(trkasir_detail.qty) -- bukan
+            // lagi ledger `batch`. Ledger batch data migrasi lama tidak lengkap sehingga
+            // klik 13-12-2026 menaikkan stok 743 barang (lihat koreksi KOREKSI-141226).
+            // `batch` tetap dipakai untuk no_batch/exp_date (FEFO), bukan jumlah stok.
             $join = "
                 LEFT JOIN (
-                    SELECT kd_barang,
-                           SUM(CASE WHEN status = 'masuk' THEN qty ELSE -qty END) AS netbatch
-                    FROM batch
-                    WHERE kd_barang REGEXP '^[0-9]+$'
-                    GROUP BY kd_barang
-                ) bt ON bt.kd_barang = b.kd_barang
+                    -- Stok = total barang masuk - total barang keluar (diubah 2026-12-14).
+                    SELECT CAST(kd_barang AS UNSIGNED) AS kdn, SUM(q) AS nettrx
+                    FROM (
+                        SELECT kd_barang, qty_dtrbmasuk AS q FROM trbmasuk_detail WHERE kd_barang REGEXP '^[0-9]+$'
+                        UNION ALL
+                        SELECT kd_barang, -qty_dtrkasir AS q FROM trkasir_detail WHERE kd_barang REGEXP '^[0-9]+$'
+                    ) x
+                    GROUP BY CAST(kd_barang AS UNSIGNED)
+                ) bt ON bt.kdn = b.kd_barang
             ";
-            $stokBaru = 'COALESCE(bt.netbatch, 0)';
+            $stokBaru = 'COALESCE(bt.nettrx, 0)';
 
             $berubah = DB::select("
                 SELECT b.id_barang, b.kd_barang, b.nm_barang,

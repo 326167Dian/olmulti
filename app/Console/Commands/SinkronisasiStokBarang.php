@@ -12,7 +12,7 @@ class SinkronisasiStokBarang extends Command
 {
     protected $signature = 'stok:sinkronisasi';
 
-    protected $description = 'Samakan barang.stok_barang dengan ledger batch (SUM masuk - SUM keluar per kd_barang), dijalankan harian jam 02:00';
+    protected $description = 'Samakan barang.stok_barang dengan total barang masuk - total barang keluar (trbmasuk_detail - trkasir_detail)';
 
     /**
      * Diubah 2026-12-03 (investigasi insiden CDR Effervescent 10 Tablet & Panadol
@@ -47,16 +47,22 @@ class SinkronisasiStokBarang extends Command
             // kosong/bukan angka bikin MySQL gagal meng-cast ke angka saat JOIN (error
             // 1292 Truncated incorrect DECIMAL value) dan membatalkan SELURUH UPDATE.
             // Baris semacam itu dikecualikan di sini saja (bukan dihapus).
+            // Diubah 2026-12-14: rumus = total masuk (trbmasuk_detail) - total keluar
+            // (trkasir_detail), sama dengan tombol SINKRONISASI. Lihat catatan di
+            // InventoryTrkasirController::sinkronisasiStok().
             $join = "
                 LEFT JOIN (
-                    SELECT kd_barang,
-                           SUM(CASE WHEN status = 'masuk' THEN qty ELSE -qty END) AS netbatch
-                    FROM batch
-                    WHERE kd_barang REGEXP '^[0-9]+$'
-                    GROUP BY kd_barang
-                ) bt ON bt.kd_barang = b.kd_barang
+                    -- Stok = total barang masuk - total barang keluar (diubah 2026-12-14).
+                    SELECT CAST(kd_barang AS UNSIGNED) AS kdn, SUM(q) AS nettrx
+                    FROM (
+                        SELECT kd_barang, qty_dtrbmasuk AS q FROM trbmasuk_detail WHERE kd_barang REGEXP '^[0-9]+$'
+                        UNION ALL
+                        SELECT kd_barang, -qty_dtrkasir AS q FROM trkasir_detail WHERE kd_barang REGEXP '^[0-9]+$'
+                    ) x
+                    GROUP BY CAST(kd_barang AS UNSIGNED)
+                ) bt ON bt.kdn = b.kd_barang
             ";
-            $stokBaru = 'COALESCE(bt.netbatch, 0)';
+            $stokBaru = 'COALESCE(bt.nettrx, 0)';
 
             $berubah = DB::select("
                 SELECT b.id_barang, b.kd_barang, b.nm_barang,
