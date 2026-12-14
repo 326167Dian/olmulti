@@ -302,17 +302,19 @@ class InventoryTrkasirController extends Controller
     /**
      * "Total Komisi Transaksi ... Saat Ini" -- marquee pertama di trkasir.php legacy,
      * hanya muncul kalau ada baris `komisiglobal` yang aktif (status='ON', pengaturan
-     * persentase komisi global, TERPISAH dari `admin.komisi`/`barang.komisi`). Dihitung
-     * dari SEMUA transaksi bulan berjalan milik admin yang login (dicocokkan lewat
-     * `trkasir.petugas` = nama, sama seperti legacy -- BUKAN `idadmin`, ini genap
-     * mengikuti query aslinya apa adanya) dikali persentase global. Tidak digerbang
-     * role/flag apapun di legacy (pemilik pun bisa melihatnya) -- diikuti sama persis.
-     * `komisiglobal` di database produksi saat ini 0 baris aktif, jadi marquee ini belum
-     * pernah tampil ke siapapun, tapi mekanismenya tetap disiapkan untuk saat diaktifkan.
+     * persentase komisi global, TERPISAH dari `barang.komisi`). Dihitung dari SEMUA
+     * transaksi bulan berjalan milik admin yang login (dicocokkan lewat `trkasir.petugas`
+     * = nama, sama seperti legacy -- BUKAN `idadmin`, ini genap mengikuti query aslinya
+     * apa adanya) dikali persentase global.
+     * Digerbang tambahan oleh `admin.komisi='Y'` (beda dari legacy yang tidak menggerbang
+     * sama sekali): begitu `komisiglobal` production diaktifkan, admin dengan
+     * `komisi='N'` (mis. Team IT) ikut melihat teks ini walau tidak berhak atas komisi
+     * sama sekali -- diperbaiki 2026-12-14 supaya marquee ini konsisten dengan
+     * komisiProdukMarquee() di bawah: hanya tampil untuk admin yang flag komisinya aktif.
      */
     private function komisiGlobalMarquee(?Admin $admin): ?string
     {
-        if (!$admin) {
+        if (!$admin || strtoupper((string) $admin->komisi) !== 'Y') {
             return null;
         }
 
