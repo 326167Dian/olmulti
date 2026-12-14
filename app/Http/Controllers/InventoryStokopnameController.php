@@ -112,7 +112,12 @@ class InventoryStokopnameController extends Controller
         ]);
     }
 
-    /** Ports tabel_stokopname.php -- grid item yang BELUM dicatat untuk rak+tanggal ini. */
+    /**
+     * Ports tabel_stokopname.php -- grid item yang BELUM dicatat untuk rak+tanggal ini.
+     * Item dengan Stok Sistem (`selisih`) = 0 disembunyikan (2026-12-14): tidak ada
+     * yang perlu diopname kalau selisih beli-jual netral, jadi baris ini cuma noise
+     * di lembar kerja manual petugas.
+     */
     public function grid(Request $request)
     {
         $validated = $request->validate([
@@ -143,6 +148,7 @@ class InventoryStokopnameController extends Controller
                 $q->whereNotNull('beli.kd_barang')->orWhereNotNull('jual.kd_barang');
             })
             ->whereNull('so.id_stok_opname')
+            ->whereRaw('(COALESCE(beli.totalbeli, 0) - COALESCE(jual.totaljual, 0)) != 0')
             ->orderBy('a.nm_barang')
             ->selectRaw('
                 a.id_barang, a.kd_barang, a.nm_barang, a.sat_barang, a.hrgsat_barang,
