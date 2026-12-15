@@ -655,5 +655,13 @@
             });
     }
     document.getElementById('btnSimpanPerubahan').addEventListener('click', simpanPerubahan);
+
+    document.addEventListener('keydown', function(event) {
+        if (event.key === 'F2') {
+            event.preventDefault();
+            var dpBayarEl = document.getElementById('dp_bayar');
+            if (dpBayarEl) { dpBayarEl.focus(); dpBayarEl.select(); }
+        }
+    });
 </script>
 @endpush

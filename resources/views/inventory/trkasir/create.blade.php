@@ -786,6 +786,11 @@
 
     document.addEventListener('keydown', function(event) {
         if (event.key === 'F1') { event.preventDefault(); tambahKeranjang(); }
+        if (event.key === 'F2') {
+            event.preventDefault();
+            var dpBayarEl = document.getElementById('dp_bayar');
+            if (dpBayarEl) { dpBayarEl.focus(); dpBayarEl.select(); }
+        }
         if (event.key === 'F3') { event.preventDefault(); simpanTransaksi(); }
     });
 </script>
