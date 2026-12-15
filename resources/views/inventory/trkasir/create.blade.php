@@ -310,6 +310,11 @@
     document.getElementById('tabeldata').addEventListener('input', function(e) {
         if (['diskon1', 'diskon2', 'dp_bayar'].includes(e.target.id)) recalcTotal();
     });
+    // Delegated (bukan addEventListener langsung ke tombolnya) karena #tabeldata diganti
+    // isinya lewat AJAX setiap loadTabelDetail() -- tombol statis akan kehilangan listener-nya.
+    document.getElementById('tabeldata').addEventListener('click', function(e) {
+        if (e.target.id === 'btnJumlahBayarEnter') { recalcTotal(); e.target.blur(); }
+    });
     document.getElementById('redeem_poin').addEventListener('input', recalcTotal);
 
     // --- Item picker: tab Barang ---
