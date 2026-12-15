@@ -245,6 +245,7 @@ class InventoryTrbmasukController extends Controller
             'hrgjual_dtrbmasuk_resep' => 'required|numeric|min:0',
             'hrgjual_dtrbmasuk_nakes' => 'required|numeric|min:0',
             'diskon' => 'nullable|numeric|min:0|max:100',
+            'diskon_nominal' => 'nullable|numeric|min:0',
             // max:10 mengikuti batas kolom batch.no_batch (varchar(10)) -- lebih ketat dari
             // trbmasuk_detail.no_batch (varchar(100)) supaya baris batch selalu bisa dibuat.
             'no_batch' => 'required|string|max:10',
@@ -264,14 +265,35 @@ class InventoryTrbmasukController extends Controller
             return response()->json(['status' => 'error', 'message' => $minExpError], 422);
         }
 
-        // Diskon Produk (%), ditambahkan 2026-12-15 -- seperti Barang Masuk PBF:
+        // Diskon Produk, ditambahkan 2026-12-15 -- seperti Barang Masuk PBF (kolom
+        // `diskon` di trbmasuk_detail tetap persentase, sama seperti PBF), TAPI di sini
+        // boleh diisi lewat % ATAU langsung nominal Rp per unit (PBF cuma %) -- nominal
+        // dikonversi balik ke persentase ekuivalen supaya kolom `diskon` & laporan yang
+        // membacanya (mis. InventoryLpbrgmasukController) tetap konsisten sebagai %.
         // "Harga Beli" yang diketik di form tetap disimpan APA ADANYA (gross) di
         // hnasat_dtrbmasuk (kolom ini sebelumnya cuma menyalin barang.hna yang tidak
         // relevan buat modul non-PBF), sedangkan hrgsat_dtrbmasuk/hrgsat_barang/
         // hrgttl_dtrbmasuk yang dipakai untuk valuasi stok & kartu stok memakai harga
         // net setelah diskon.
-        $diskon = (float) ($validated['diskon'] ?? 0);
-        $hrgBeliNet = round($validated['hrgsat_dtrbmasuk'] * (1 - $diskon / 100));
+        $diskonPersenInput = (float) ($validated['diskon'] ?? 0);
+        $diskonNominalInput = (float) ($validated['diskon_nominal'] ?? 0);
+
+        if ($diskonPersenInput > 0 && $diskonNominalInput > 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Diskon Produk: pilih salah satu, % atau Nominal, tidak keduanya.',
+            ], 422);
+        }
+
+        $hrgBeliGross = (float) $validated['hrgsat_dtrbmasuk'];
+
+        if ($diskonNominalInput > 0) {
+            $hrgBeliNet = round($hrgBeliGross - $diskonNominalInput);
+            $diskon = $hrgBeliGross > 0 ? round(($diskonNominalInput / $hrgBeliGross) * 100, 2) : 0;
+        } else {
+            $diskon = $diskonPersenInput;
+            $hrgBeliNet = round($hrgBeliGross * (1 - $diskon / 100));
+        }
 
         DB::transaction(function () use ($validated, $expDate, $diskon, $hrgBeliNet) {
             $existing = TrbmasukDetail::where('kd_barang', $validated['kd_barang'])

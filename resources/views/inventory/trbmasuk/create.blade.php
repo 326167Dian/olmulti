@@ -96,8 +96,13 @@
                         <input type="text" class="form-control" id="hrgsat_dtrbmasuk">
                     </div>
                     <div class="form-group">
-                        <label>Diskon Produk (%)</label>
-                        <input type="number" step="any" class="form-control" id="diskon" value="0" min="0" max="100">
+                        <label>Diskon Produk (pilih salah satu: % atau Nominal)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">%</span>
+                            <input type="number" step="any" class="form-control" id="diskon" value="0" min="0" max="100">
+                            <span class="input-group-text">Rp</span>
+                            <input type="number" step="any" class="form-control" id="diskon_nominal" value="0" min="0">
+                        </div>
                     </div>
                     <div class="form-group">
                         <label>Harga Jual Umum</label>
@@ -398,10 +403,14 @@
         var harga = document.getElementById('hrgsat_dtrbmasuk').value;
         var noBatch = document.getElementById('no_batch').value;
 
+        var diskonPersen = parseFloat(document.getElementById('diskon').value) || 0;
+        var diskonNominal = parseFloat(document.getElementById('diskon_nominal').value) || 0;
+
         if (nmbrg === '') { alert('Belum ada Item terpilih'); return; }
         if (qty === '') { alert('Qty tidak boleh kosong'); return; }
         if (harga === '') { alert('Harga tidak boleh kosong'); return; }
         if (noBatch === '') { alert('No. Batch tidak boleh kosong'); return; }
+        if (diskonPersen > 0 && diskonNominal > 0) { alert('Diskon Produk: pilih salah satu, % atau Nominal, tidak keduanya'); return; }
 
         var form = new FormData();
         form.append('kd_trbmasuk', document.getElementById('kd_trbmasuk').value);
@@ -412,6 +421,7 @@
         form.append('sat_dtrbmasuk', document.getElementById('sat_dtrbmasuk').value);
         form.append('hrgsat_dtrbmasuk', harga);
         form.append('diskon', document.getElementById('diskon').value || '0');
+        form.append('diskon_nominal', document.getElementById('diskon_nominal').value || '0');
         form.append('hrgjual_dtrbmasuk', document.getElementById('hrgjual_dtrbmasuk').value || '0');
         form.append('hrgjual_dtrbmasuk_resep', document.getElementById('hrgjual_dtrbmasuk_resep').value || '0');
         form.append('hrgjual_dtrbmasuk_nakes', document.getElementById('hrgjual_dtrbmasuk_nakes').value || '0');
@@ -435,6 +445,7 @@
                     'hrgsat_dtrbmasuk', 'hrgjual_dtrbmasuk', 'hrgjual_dtrbmasuk_resep', 'hrgjual_dtrbmasuk_nakes'
                 ].forEach(function(id) { document.getElementById(id).value = ''; });
                 document.getElementById('diskon').value = '0';
+                document.getElementById('diskon_nominal').value = '0';
                 loadTabelDetail();
             });
     }
