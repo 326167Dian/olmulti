@@ -96,6 +96,10 @@
                         <input type="text" class="form-control" id="hrgsat_dtrbmasuk">
                     </div>
                     <div class="form-group">
+                        <label>Diskon Produk (%)</label>
+                        <input type="number" step="any" class="form-control" id="diskon" value="0" min="0" max="100">
+                    </div>
+                    <div class="form-group">
                         <label>Harga Jual Umum</label>
                         <input type="text" class="form-control" id="hrgjual_dtrbmasuk">
                     </div>
@@ -407,6 +411,7 @@
         form.append('qty_dtrbmasuk', qty);
         form.append('sat_dtrbmasuk', document.getElementById('sat_dtrbmasuk').value);
         form.append('hrgsat_dtrbmasuk', harga);
+        form.append('diskon', document.getElementById('diskon').value || '0');
         form.append('hrgjual_dtrbmasuk', document.getElementById('hrgjual_dtrbmasuk').value || '0');
         form.append('hrgjual_dtrbmasuk_resep', document.getElementById('hrgjual_dtrbmasuk_resep').value || '0');
         form.append('hrgjual_dtrbmasuk_nakes', document.getElementById('hrgjual_dtrbmasuk_nakes').value || '0');
@@ -429,6 +434,7 @@
                 ['id_barang', 'kd_barang', 'nmbrg_dtrbmasuk', 'qty_dtrbmasuk', 'sat_dtrbmasuk', 'no_batch',
                     'hrgsat_dtrbmasuk', 'hrgjual_dtrbmasuk', 'hrgjual_dtrbmasuk_resep', 'hrgjual_dtrbmasuk_nakes'
                 ].forEach(function(id) { document.getElementById(id).value = ''; });
+                document.getElementById('diskon').value = '0';
                 loadTabelDetail();
             });
     }

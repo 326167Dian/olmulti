@@ -244,6 +244,7 @@ class InventoryTrbmasukController extends Controller
             'hrgjual_dtrbmasuk' => 'required|numeric|min:0',
             'hrgjual_dtrbmasuk_resep' => 'required|numeric|min:0',
             'hrgjual_dtrbmasuk_nakes' => 'required|numeric|min:0',
+            'diskon' => 'nullable|numeric|min:0|max:100',
             // max:10 mengikuti batas kolom batch.no_batch (varchar(10)) -- lebih ketat dari
             // trbmasuk_detail.no_batch (varchar(100)) supaya baris batch selalu bisa dibuat.
             'no_batch' => 'required|string|max:10',
@@ -263,7 +264,16 @@ class InventoryTrbmasukController extends Controller
             return response()->json(['status' => 'error', 'message' => $minExpError], 422);
         }
 
-        DB::transaction(function () use ($validated, $expDate) {
+        // Diskon Produk (%), ditambahkan 2026-12-15 -- seperti Barang Masuk PBF:
+        // "Harga Beli" yang diketik di form tetap disimpan APA ADANYA (gross) di
+        // hnasat_dtrbmasuk (kolom ini sebelumnya cuma menyalin barang.hna yang tidak
+        // relevan buat modul non-PBF), sedangkan hrgsat_dtrbmasuk/hrgsat_barang/
+        // hrgttl_dtrbmasuk yang dipakai untuk valuasi stok & kartu stok memakai harga
+        // net setelah diskon.
+        $diskon = (float) ($validated['diskon'] ?? 0);
+        $hrgBeliNet = round($validated['hrgsat_dtrbmasuk'] * (1 - $diskon / 100));
+
+        DB::transaction(function () use ($validated, $expDate, $diskon, $hrgBeliNet) {
             $existing = TrbmasukDetail::where('kd_barang', $validated['kd_barang'])
                 ->where('kd_trbmasuk', $validated['kd_trbmasuk'])
                 ->where('no_batch', $validated['no_batch'])
@@ -274,9 +284,11 @@ class InventoryTrbmasukController extends Controller
 
                 $existing->update([
                     'qty_dtrbmasuk' => $ttlQty,
-                    'hrgsat_dtrbmasuk' => $validated['hrgsat_dtrbmasuk'],
+                    'hnasat_dtrbmasuk' => $validated['hrgsat_dtrbmasuk'],
+                    'diskon' => $diskon,
+                    'hrgsat_dtrbmasuk' => $hrgBeliNet,
                     'hrgjual_dtrbmasuk' => $validated['hrgjual_dtrbmasuk'],
-                    'hrgttl_dtrbmasuk' => $ttlQty * $validated['hrgsat_dtrbmasuk'],
+                    'hrgttl_dtrbmasuk' => $ttlQty * $hrgBeliNet,
                     'exp_date' => $expDate,
                     'id_admin' => Auth::guard('admin')->id(),
                 ]);
@@ -284,7 +296,7 @@ class InventoryTrbmasukController extends Controller
                 StokLogContext::run('trbmasuk_biasa_masuk', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $validated['id_barang'])->update([
                     'stok_barang' => DB::raw('stok_barang + ' . (float) $validated['qty_dtrbmasuk']),
                     'sat_barang' => $validated['sat_dtrbmasuk'],
-                    'hrgsat_barang' => $validated['hrgsat_dtrbmasuk'],
+                    'hrgsat_barang' => $hrgBeliNet,
                 ]));
 
                 $batch = Batch::where('no_batch', $validated['no_batch'])
@@ -296,8 +308,7 @@ class InventoryTrbmasukController extends Controller
                     $batch->update(['qty' => $batch->qty + $validated['qty_dtrbmasuk']]);
                 }
             } else {
-                $barang = Product::find($validated['id_barang']);
-                $ttlHarga = $validated['qty_dtrbmasuk'] * $validated['hrgsat_dtrbmasuk'];
+                $ttlHarga = $validated['qty_dtrbmasuk'] * $hrgBeliNet;
 
                 TrbmasukDetail::create([
                     'kd_trbmasuk' => $validated['kd_trbmasuk'],
@@ -310,12 +321,12 @@ class InventoryTrbmasukController extends Controller
                     'qty_grosir' => $validated['qty_dtrbmasuk'],
                     'satgrosir_dtrbmasuk' => $validated['sat_dtrbmasuk'],
                     'konversi' => 1,
-                    'diskon' => 0,
+                    'diskon' => $diskon,
                     'tipe' => 0,
-                    'hrgsat_dtrbmasuk' => $validated['hrgsat_dtrbmasuk'],
+                    'hrgsat_dtrbmasuk' => $hrgBeliNet,
                     'hrgjual_dtrbmasuk' => $validated['hrgjual_dtrbmasuk'],
                     'hrgttl_dtrbmasuk' => $ttlHarga,
-                    'hnasat_dtrbmasuk' => $barang->hna ?? 0,
+                    'hnasat_dtrbmasuk' => $validated['hrgsat_dtrbmasuk'],
                     'no_batch' => $validated['no_batch'],
                     'exp_date' => $expDate,
                     'id_admin' => Auth::guard('admin')->id(),
@@ -324,7 +335,7 @@ class InventoryTrbmasukController extends Controller
                 StokLogContext::run('trbmasuk_biasa_masuk', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $validated['id_barang'])->update([
                     'stok_barang' => DB::raw('stok_barang + ' . (float) $validated['qty_dtrbmasuk']),
                     'sat_barang' => $validated['sat_dtrbmasuk'],
-                    'hrgsat_barang' => $validated['hrgsat_dtrbmasuk'],
+                    'hrgsat_barang' => $hrgBeliNet,
                     'hrgjual_barang' => $validated['hrgjual_dtrbmasuk'],
                     'hrgjual_barang1' => $validated['hrgjual_dtrbmasuk_resep'],
                     'hrgjual_barang2' => $validated['hrgjual_dtrbmasuk_nakes'],

@@ -15,6 +15,8 @@
                 <th>No. Batch</th>
                 <th>Kadaluarsa</th>
                 <th>Hrg Beli</th>
+                <th>Disc%</th>
+                <th>Hrg Beli Net</th>
                 <th>Total</th>
                 <th>Aksi</th>
             </tr>
@@ -33,6 +35,8 @@
                     <td class="text-center">{{ $row->sat_dtrbmasuk }}</td>
                     <td class="text-center">{{ $row->no_batch }}</td>
                     <td class="text-center">{{ $row->exp_date?->format('Y-m-d') }}</td>
+                    <td class="text-end">{{ number_format($row->hnasat_dtrbmasuk, 0, ',', '.') }}</td>
+                    <td class="text-end">{{ $row->diskon }}%</td>
                     <td class="text-end">{{ number_format($row->hrgsat_dtrbmasuk, 0, ',', '.') }}</td>
                     <td class="text-end">{{ number_format($row->hrgttl_dtrbmasuk, 0, ',', '.') }}</td>
                     <td class="text-center">
@@ -42,7 +46,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="10" class="text-center">Belum ada item.</td>
+                    <td colspan="12" class="text-center">Belum ada item.</td>
                 </tr>
             @endforelse
         </tbody>
