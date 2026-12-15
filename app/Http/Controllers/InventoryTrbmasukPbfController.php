@@ -1232,10 +1232,14 @@ class InventoryTrbmasukPbfController extends Controller
         }
 
         // ttl_trbmasuk/sisa_bayar dihitung ulang dari baris trbmasuk_detail yang sudah
-        // tersimpan (bukan dipercaya dari input form) -- form Input Manual
-        // (trbmasukpbf/form.blade.php) mengirim keduanya hardcoded '0' karena belum ada
-        // footer Sub Total/Total Tagihan seperti modul non-PBF, sehingga Sisa Bayar selalu
-        // tercatat 0 meski carabayar=KREDIT.
+        // tersimpan (bukan dipercaya dari input form) -- lebih tepercaya daripada nilai
+        // yang sempat diketik/dihitung di browser lalu ketinggalan zaman kalau baris
+        // detail berubah lagi setelah itu. dp_bayar TETAP dipercaya dari form: sejak
+        // 2026-12-15 form Input Manual (trbmasukpbf/form.blade.php, lewat footer AJAX di
+        // partials/detail-table.blade.php) punya footer Diskon Faktur/Total Tagihan sama
+        // seperti modul non-PBF (trbmasuk/partials/detail-table.blade.php) dan PBF
+        // Terima Barang dari Pesanan (partials/receive-detail-table.blade.php) --
+        // mengirim nominal diskon faktur yang sesungguhnya diisi user, bukan hardcoded '0'.
         $totalBarang = (float) TrbmasukDetail::where('kd_trbmasuk', $validated['kd_trbmasuk'])->sum('hrgttl_dtrbmasuk');
         $validated['ttl_trbmasuk'] = $totalBarang;
         $validated['sisa_bayar'] = $totalBarang - $validated['dp_bayar'];

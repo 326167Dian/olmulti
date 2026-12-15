@@ -45,14 +45,6 @@
                         <label>No Faktur</label>
                         <textarea class="form-control" id="ket_trbmasuk" rows="2">{{ $trbmasuk?->ket_trbmasuk ?? '' }}</textarea>
                     </div>
-                    <div class="form-group">
-                        <label>Cara Bayar</label>
-                        <select class="form-control" id="carabayar">
-                            <option value="KREDIT" {{ ($trbmasuk?->carabayar ?? 'KREDIT') === 'KREDIT' ? 'selected' : '' }}>KREDIT</option>
-                            <option value="LUNAS" {{ ($trbmasuk?->carabayar ?? '') === 'LUNAS' ? 'selected' : '' }}>TUNAI</option>
-                            <option value="KONSINYASI" {{ ($trbmasuk?->carabayar ?? '') === 'KONSINYASI' ? 'selected' : '' }}>KONSINYASI</option>
-                        </select>
-                    </div>
                     <div class="form-group" id="groupJatuhTempo">
                         <label>Jatuh Tempo</label>
                         <input type="date" class="form-control" id="jatuhtempo" value="{{ $trbmasuk?->jatuhtempo ?? '' }}">
@@ -207,16 +199,7 @@
             .then(function(html) { $('#tabeldata').html(html); });
     }
 
-    document.addEventListener('DOMContentLoaded', function() {
-        loadTabelDetail();
-        toggleJatuhTempo();
-    });
-
-    document.getElementById('carabayar').addEventListener('change', toggleJatuhTempo);
-    function toggleJatuhTempo() {
-        document.getElementById('groupJatuhTempo').style.display =
-            document.getElementById('carabayar').value === 'LUNAS' ? 'none' : '';
-    }
+    document.addEventListener('DOMContentLoaded', loadTabelDetail);
 
     // --- Modal Supplier ---
     var supplierData = @json($supplierList ?? []);
@@ -432,6 +415,9 @@
         var nmSupplier = document.getElementById('nm_supplier').value;
         if (nmSupplier === '') { alert('Belum ada data supplier'); return; }
 
+        var carabayarEl = document.getElementById('carabayar');
+        if (!carabayarEl) { alert('Tabel item belum selesai dimuat, coba lagi sebentar.'); return; }
+
         var isEdit = document.getElementById('id_trbmasuk').value !== '';
         var url = isEdit ?
             "{{ $trbmasuk ? route('inventory.trbmasukpbf.update', $trbmasuk->id_trbmasuk) : '' }}" :
@@ -447,11 +433,11 @@
         form.append('tlp_supplier', document.getElementById('tlp_supplier').value);
         form.append('alamat_trbmasuk', document.getElementById('alamat_trbmasuk').value);
         form.append('ket_trbmasuk', document.getElementById('ket_trbmasuk').value);
-        form.append('carabayar', document.getElementById('carabayar').value);
+        form.append('carabayar', carabayarEl.value);
         form.append('jatuhtempo', document.getElementById('jatuhtempo').value || '');
-        form.append('ttl_trbmasuk', '0');
-        form.append('dp_bayar', '0');
-        form.append('sisa_bayar', '0');
+        form.append('ttl_trbmasuk', (document.getElementById('ttl_trkasir').value || '0').replace(/\./g, ''));
+        form.append('dp_bayar', (document.getElementById('diskon_faktur_nominal').value || '0').replace(/\./g, ''));
+        form.append('sisa_bayar', (document.getElementById('sisa_bayar').value || '0').replace(/\./g, ''));
 
         fetch(url, { method: 'POST', body: form })
             .then(function(res) {
