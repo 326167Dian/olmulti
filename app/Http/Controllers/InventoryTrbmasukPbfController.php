@@ -539,12 +539,16 @@ class InventoryTrbmasukPbfController extends Controller
 
         $this->syncBarangSupplier($trbmasuk->kd_trbmasuk, $validated['id_supplier']);
 
+        // 'petugas' jurnal kas ikut memakai petugas_lunas yang sudah diputuskan di
+        // validateHeader() (dipertahankan kalau transaksi ini sudah LUNAS sebelumnya) --
+        // supaya pemilik yang sekadar mengoreksi data lewat halaman ubah ini tidak ikut
+        // menimpa atribusi "siapa yang menerima pembayaran" di jurnal kas juga.
         app(JurnalPembayaranDistributorService::class)->sinkron(
             $trbmasuk->kd_trbmasuk,
             $validated['nm_supplier'],
             $validated['carabayar'],
             (float) $validated['ttl_trbmasuk'],
-            Auth::guard('admin')->user()->nama_lengkap
+            $validated['petugas_lunas'] ?: Auth::guard('admin')->user()->nama_lengkap
         );
 
         return redirect()->route('inventory.trbmasukpbf.index')->with('success', 'Transaksi barang masuk berhasil diperbarui.');
@@ -1245,10 +1249,26 @@ class InventoryTrbmasukPbfController extends Controller
         $validated['sisa_bayar'] = $totalBarang - $validated['dp_bayar'];
 
         // Mengikuti act=input_trbmasuk/ubah_trbmasuk legacy: setiap kali disimpan dengan
-        // carabayar=LUNAS, tgl_lunas/petugas_lunas SELALU di-stamp ulang ke hari ini/petugas
-        // yang sedang login (bukan hanya saat transisi dari belum-lunas ke lunas).
-        $validated['tgl_lunas'] = $validated['carabayar'] === 'LUNAS' ? now()->toDateString() : '1970-01-01';
-        $validated['petugas_lunas'] = $validated['carabayar'] === 'LUNAS' ? Auth::guard('admin')->user()->nama_lengkap : '';
+        // carabayar=LUNAS, tgl_lunas/petugas_lunas di-stamp ke hari ini/petugas yang sedang
+        // login -- KECUALI di mode ubah (Trbmasuk::update(), pemilik-only) kalau transaksi
+        // SUDAH LUNAS sebelumnya dan tetap LUNAS: pemilik yang hanya mengoreksi data (mis.
+        // diskon faktur) di sini TIDAK ikut menimpa atribusi "siapa yang menerima
+        // pembayaran" dengan namanya sendiri -- diperbaiki 2026-12-15 setelah pemilik
+        // mengoreksi diskon faktur satu transaksi PBF dan mendapati petugas_lunas berubah
+        // jadi namanya, bukan petugas yang sesungguhnya memproses pembayaran itu.
+        $sudahLunasSebelumnya = $existing && strtoupper((string) $existing->carabayar) === 'LUNAS';
+        if ($validated['carabayar'] === 'LUNAS') {
+            if ($sudahLunasSebelumnya) {
+                $validated['tgl_lunas'] = $existing->tgl_lunas;
+                $validated['petugas_lunas'] = $existing->petugas_lunas;
+            } else {
+                $validated['tgl_lunas'] = now()->toDateString();
+                $validated['petugas_lunas'] = Auth::guard('admin')->user()->nama_lengkap;
+            }
+        } else {
+            $validated['tgl_lunas'] = '1970-01-01';
+            $validated['petugas_lunas'] = '';
+        }
 
         return $validated;
     }

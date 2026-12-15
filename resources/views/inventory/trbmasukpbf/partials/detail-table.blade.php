@@ -186,6 +186,10 @@
             var totalTagihan = totalPpn;
             if (persen > 0) {
                 totalTagihan = Math.ceil(totalPpn * (1 - persen / 100));
+                // Diisi balik ke field nominal (dibaca saat Simpan Transaksi sebagai
+                // dp_bayar) -- tanpa ini, pilihan % tidak pernah benar-benar tersimpan
+                // ke server, cuma mengubah tampilan Total Tagihan di layar.
+                document.getElementById('diskon_faktur_nominal').value = (totalPpn - totalTagihan).toLocaleString('id-ID');
             } else if (nominal > 0) {
                 totalTagihan = totalPpn - nominal;
             }
