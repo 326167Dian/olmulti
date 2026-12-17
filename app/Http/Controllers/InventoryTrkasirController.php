@@ -388,7 +388,20 @@ class InventoryTrkasirController extends Controller
         $isPemilik = $admin && $admin->isPemilik();
         $tanggal = now()->toDateString();
 
-        $query = Trkasir::query()->where('tgl_trkasir', $tanggal)->orderByDesc('id_trkasir');
+        // Join carabayar & pakai CASE SQL untuk shift_label (bukan addColumn PHP)
+        // supaya nm_carabayar dan shift_label jadi kolom SQL asli yang bisa ikut
+        // di-LIKE oleh pencarian global DataTables -- addColumn murni PHP tidak
+        // pernah masuk ke query sehingga kotak Search selalu gagal mencocokkan
+        // "Cara Bayar" (Tunai/Transfer/dst) maupun "Shift" (Pagi/Siang/Malam).
+        $query = Trkasir::query()
+            ->leftJoin('carabayar', 'carabayar.id_carabayar', '=', 'trkasir.id_carabayar')
+            ->where('trkasir.tgl_trkasir', $tanggal)
+            ->orderByDesc('trkasir.id_trkasir')
+            ->select([
+                'trkasir.*',
+                'carabayar.nm_carabayar',
+                DB::raw("CASE trkasir.shift WHEN 1 THEN 'Pagi' WHEN 2 THEN 'Siang' WHEN 3 THEN 'Malam' ELSE trkasir.shift END as shift_label"),
+            ]);
 
         $totalKasir = (int) Trkasir::query()->where('tgl_trkasir', $tanggal)->sum('ttl_trkasir');
 
@@ -416,8 +429,22 @@ class InventoryTrkasirController extends Controller
             ->addIndexColumn()
             ->editColumn('tgl_trkasir', fn ($row) => $row->tgl_trkasir?->format('Y-m-d'))
             ->editColumn('ttl_trkasir', fn ($row) => number_format($row->ttl_trkasir, 0, ',', '.'))
-            ->addColumn('shift_label', fn ($row) => ['1' => 'Pagi', '2' => 'Siang', '3' => 'Malam'][(string) $row->shift] ?? $row->shift)
-            ->addColumn('nm_carabayar', fn ($row) => optional(CaraBayar::find($row->id_carabayar))->nm_carabayar)
+            // filterColumn eksplisit -- shift_label & nm_carabayar bukan kolom fisik
+            // tabel trkasir (shift_label hasil CASE, nm_carabayar dari join carabayar),
+            // heuristik auto-prefix bawaan Yajra (QueryDataTable::addTablePrefix, lihat
+            // getSelectedColumns()) salah menebak alias dari ekspresi CASE mentah dan
+            // malah membubuhkan prefix `trkasir.` ke alias tsb -> error "Unknown column
+            // 'trkasir.shift_label'" saat Search dipakai. filterColumn melewati tebakan
+            // itu sama sekali dan menulis sendiri klausa WHERE yang benar.
+            ->filterColumn('shift_label', function ($query, $keyword) {
+                $query->whereRaw(
+                    "(CASE trkasir.shift WHEN 1 THEN 'Pagi' WHEN 2 THEN 'Siang' WHEN 3 THEN 'Malam' ELSE trkasir.shift END) LIKE ?",
+                    ['%' . $keyword . '%']
+                );
+            })
+            ->filterColumn('nm_carabayar', function ($query, $keyword) {
+                $query->whereRaw('carabayar.nm_carabayar LIKE ?', ['%' . $keyword . '%']);
+            })
             ->addColumn('aksi', function ($row) use ($isPemilik) {
                 // Dropdown Bootstrap, mengikuti pola InventoryOrdersController -- link
                 // biasa untuk Edit/Print/dll, dan tombol Hapus berupa native
