@@ -203,6 +203,12 @@
 
         fetch("{{ route('inventory.trbmasukpbf.store-from-order') }}", { method: 'POST', body: form })
             .then(function(res) {
+                if (res.status === 422) {
+                    return res.json().then(function(d) {
+                        if (d && d.message) { alert(d.message); return; }
+                        throw new Error('Gagal menyimpan transaksi');
+                    });
+                }
                 if (!res.ok) throw new Error('Gagal menyimpan transaksi');
                 window.location = "{{ route('inventory.trbmasukpbf.orders.index') }}";
             })

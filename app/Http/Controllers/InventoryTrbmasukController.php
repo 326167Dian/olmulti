@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\CekPenerimaanBelumSelesai;
 use App\Models\Batch;
 use App\Models\Fitur;
 use App\Models\KartuStok;
@@ -22,6 +23,8 @@ use Illuminate\Support\Facades\DB;
 
 class InventoryTrbmasukController extends Controller
 {
+    use CekPenerimaanBelumSelesai;
+
     /**
      * Modul "Barang Masuk non PBF" (module=trbmasuk), mengikuti
      * public/apotekberlian/masuk/modul/mod_trbmasuk/*.php.
@@ -484,6 +487,10 @@ class InventoryTrbmasukController extends Controller
         $validated['kd_orders'] = $request->input('kd_orders', '');
         $admin = Auth::guard('admin')->user();
 
+        if ($pesan = $this->pesanPenerimaanBelumSelesai((string) $validated['kd_orders'], $admin->id_admin)) {
+            return response()->json(['status' => 'error', 'message' => $pesan], 422);
+        }
+
         DB::transaction(function () use ($validated, $admin) {
             $existing = Trbmasuk::where('kd_trbmasuk', $validated['kd_trbmasuk'])->first();
 
@@ -574,6 +581,10 @@ class InventoryTrbmasukController extends Controller
         $admin = Auth::guard('admin')->user();
         $setheader = Setheader::first();
 
+        if ($pesan = $this->pesanPenerimaanBelumSelesai($order->kd_trbmasuk, $admin->id_admin)) {
+            return redirect()->route('inventory.trbmasuk.orders.index')->with('error', $pesan);
+        }
+
         $kdTransaksi = $this->resolveOrderReceiveKode($admin->id_admin, $order->kd_trbmasuk);
 
         return view('inventory.trbmasuk.receive', [
@@ -621,6 +632,10 @@ class InventoryTrbmasukController extends Controller
             // dibatasi juga di sini supaya field 'batch' tidak lolos validasi lalu gagal SQL.
             'value' => 'required|string|max:100',
         ]);
+
+        if ($pesan = $this->pesanPenerimaanBelumSelesai($validated['kd_orders'], Auth::guard('admin')->id())) {
+            return response()->json(['status' => 'error', 'message' => $pesan], 422);
+        }
 
         if ($validated['field'] === 'batch' && strlen($validated['value']) > 10) {
             return response()->json(['status' => 'error', 'message' => 'No. Batch maksimal 10 karakter.'], 422);
@@ -933,6 +948,12 @@ class InventoryTrbmasukController extends Controller
         $existing = Trbmasuk::where('kd_orders', $kdOrders)->first();
         if ($existing) {
             return $existing->kd_trbmasuk;
+        }
+
+        // Lanjutkan draft penerimaan milik admin ini sendiri (baris sudah masuk
+        // trbmasuk_detail tapi header belum disimpan), jangan dibuatkan kode baru.
+        if ($kodeDraft = $this->kodeDraftPenerimaanMilik($kdOrders, $idAdmin)) {
+            return $kodeDraft;
         }
 
         $existingKdbm = Kdbm::where('id_admin', $idAdmin)
