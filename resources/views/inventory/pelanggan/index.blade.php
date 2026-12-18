@@ -26,9 +26,8 @@
                         <th>No</th>
                         <th>Nama Pelanggan</th>
                         <th>Jenis Kelamin</th>
-                        <th>Tanggal Lahir</th>
                         <th>Telepon</th>
-                        <th>Alamat</th>
+                        <th>Pembelian</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
@@ -39,9 +38,16 @@
                             <td>{{ $index + 1 }}</td>
                             <td>{{ $row->nm_pelanggan }}</td>
                             <td>{{ $row->jenis_kelamin }}</td>
-                            <td>{{ $row->tanggal_lahir ? \Carbon\Carbon::parse($row->tanggal_lahir)->format('d-m-Y') : '-' }}</td>
                             <td>{{ $row->tlp_pelanggan }}</td>
-                            <td>{{ $row->alamat_pelanggan }}</td>
+                            <td>
+                                @php $totalBeli = $totalPembelian[$row->id_pelanggan] ?? 0; @endphp
+                                @if ($totalBeli > 0)
+                                    <a href="#" class="btn-lihat-pembelian" data-id="{{ $row->id_pelanggan }}"
+                                        data-nama="{{ $row->nm_pelanggan }}">{{ number_format($totalBeli, 0, ',', '.') }}</a>
+                                @else
+                                    0
+                                @endif
+                            </td>
                             <td>
                                 <div class="dropdown position-relative d-inline-block">
                                     <button class="btn btn-secondary btn-sm dropdown-toggle" type="button"
@@ -84,4 +90,85 @@
             </table>
         </div>
     </div>
+
+    <div class="modal fade" id="modalDetailPembelian" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Detail Pembelian - <span id="modalNamaPelanggan"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>Nama Item</th>
+                                <th class="text-end">Harga</th>
+                                <th class="text-end">Qty</th>
+                                <th class="text-end">Total Pembelian</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modalDetailPembelianBody"></tbody>
+                        <tfoot>
+                            <tr>
+                                <th colspan="4" class="text-end">Grand Total</th>
+                                <th class="text-end" id="modalGrandTotal"></th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
+
+@push('scripts')
+    <script>
+        $(document).on('click', '.btn-lihat-pembelian', function (e) {
+            e.preventDefault();
+
+            var idPelanggan = $(this).data('id');
+            var nama = $(this).data('nama');
+
+            $('#modalNamaPelanggan').text(nama);
+            $('#modalDetailPembelianBody').html('<tr><td colspan="5" class="text-center">Memuat...</td></tr>');
+            new bootstrap.Modal(document.getElementById('modalDetailPembelian')).show();
+
+            $.ajax({
+                url: '{{ url('inventory/pelanggan') }}/' + idPelanggan + '/pembelian',
+                method: 'GET',
+                success: function (res) {
+                    var rows = '';
+
+                    if (res.items.length === 0) {
+                        rows = '<tr><td colspan="5" class="text-center">Belum ada riwayat pembelian.</td></tr>';
+                    } else {
+                        res.items.forEach(function (item) {
+                            rows += '<tr>' +
+                                '<td>' + item.tanggal + '</td>' +
+                                '<td>' + item.nama_item + '</td>' +
+                                '<td class="text-end">' + numberFormatId(item.harga) + '</td>' +
+                                '<td class="text-end">' + numberFormatId(item.qty) + '</td>' +
+                                '<td class="text-end">' + numberFormatId(item.total) + '</td>' +
+                                '</tr>';
+                        });
+                    }
+
+                    $('#modalDetailPembelianBody').html(rows);
+                    $('#modalGrandTotal').text(numberFormatId(res.grand_total));
+                },
+                error: function () {
+                    $('#modalDetailPembelianBody').html('<tr><td colspan="5" class="text-center">Gagal memuat data.</td></tr>');
+                }
+            });
+        });
+
+        function numberFormatId(angka) {
+            return new Intl.NumberFormat('id-ID').format(angka || 0);
+        }
+    </script>
+@endpush

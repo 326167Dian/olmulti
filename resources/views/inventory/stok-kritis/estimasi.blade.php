@@ -43,7 +43,8 @@
                                 <td class="text-center" style="background-color: {{ $r->kategori_color }}; color:#fff;"><strong>{{ $r->kategori_label }}</strong></td>
                                 <td>{{ $r->nm_barang }}</td>
                                 <td>
-                                    <select class="form-control form-control-sm supplier-pilihan">
+                                    <select class="form-control form-control-sm supplier-pilihan"
+                                            name="supplier_map[{{ $r->kd_barang }}]">
                                         <option value="">- pilih supplier -</option>
                                         @foreach ($r->supplier_options as $opt)
                                             <option value="{{ $opt->id_supplier }}">{{ $opt->nm_supplier }}</option>
@@ -87,13 +88,24 @@
         });
     @endif
 
-    // Satu surat pesanan hanya untuk satu supplier -- supplier dipilih per baris
-    // (dropdown hanya berisi supplier yang pernah tercatat menjual barang itu di
-    // barang_supplier). Supplier TIDAK wajib diisi di sini: kalau ada baris
-    // tercentang yang belum punya supplier, user ditawari 2 opsi lewat SweetAlert
-    // (bukan alert blocking) -- lanjut tanpa supplier (dipilih sendiri nanti di
-    // form Pesan Barang) atau perbaiki dulu dropdown yang kosong.
+    // Supplier dipilih per baris (dropdown hanya berisi supplier yang pernah
+    // tercatat menjual barang itu di barang_supplier). Ada 2 jalur submit:
+    //
+    // 1) Semua baris tercentang punya supplier SAMA (atau tidak satu pun yang
+    //    pilih supplier) -- jalur LAMA, ke add-to-order: supplier TIDAK wajib
+    //    diisi, item masuk ke draft "Pesan Barang" tunggal yang sedang terbuka
+    //    milik admin ini (atau draft baru kalau belum ada), lalu lanjut ke form
+    //    Pesan Barang untuk dilengkapi & disimpan seperti biasa.
+    // 2) Baris tercentang punya supplier BERBEDA-BEDA (2 supplier atau lebih)
+    //    -- jalur BARU, ke split-to-orders: di sini supplier WAJIB diisi di
+    //    SEMUA baris tercentang (tidak ada kunci pengelompokan kalau kosong).
+    //    Item otomatis dikelompokkan per supplier jadi N draft terpisah --
+    //    hasilnya daftar link "buka & lengkapi" satu per supplier (lihat
+    //    halaman Hasil Split), masing-masing tetap harus dibuka manual dan
+    //    "Simpan Transaksi" sendiri-sendiri seperti draft biasa.
     var frmAddOrder = document.getElementById('frmAddOrder');
+    var urlAddToOrder = frmAddOrder.action;
+    var urlSplitToOrders = "{{ route('inventory.stok-kritis.split-to-orders') }}";
 
     frmAddOrder.addEventListener('submit', function (e) {
         var checked = Array.from(document.querySelectorAll('#frmAddOrder input[name="kd_barang[]"]:checked'));
@@ -116,19 +128,39 @@
             }
         });
 
+        e.preventDefault();
+
+        if (supplierIds.size > 1) {
+            if (belumPilihSupplier) {
+                Swal.fire(
+                    'Ada barang yang belum dipilih suppliernya',
+                    'Untuk pesan ke beberapa supplier sekaligus, SEMUA barang yang dicentang wajib punya supplier dulu. Lengkapi dropdown Supplier yang masih kosong, lalu coba lagi.',
+                    'warning'
+                );
+                return;
+            }
+
+            Swal.fire({
+                title: 'Buat ' + supplierIds.size + ' draft surat pesanan terpisah?',
+                html: 'Barang yang dicentang akan dikelompokkan jadi <strong>' + supplierIds.size + ' draft</strong>, satu per supplier. Tiap draft tetap harus dibuka & disimpan sendiri-sendiri di langkah berikutnya.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, buatkan',
+                cancelButtonText: 'Batal'
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    frmAddOrder.action = urlSplitToOrders;
+                    frmAddOrder.submit();
+                }
+            });
+            return;
+        }
+
         if (belumPilihSupplier) {
-            e.preventDefault();
             tanyaSupplierBelumLengkap();
             return;
         }
 
-        if (supplierIds.size > 1) {
-            e.preventDefault();
-            Swal.fire('Supplier berbeda-beda', '1 surat pesanan hanya untuk 1 supplier. Samakan dulu supplier untuk semua barang yang dicentang, atau proses supplier lain secara terpisah.', 'warning');
-            return;
-        }
-
-        e.preventDefault();
         Swal.fire({
             title: 'Tambahkan item terpilih ke draft pesanan?',
             icon: 'question',
@@ -137,7 +169,8 @@
             cancelButtonText: 'Batal'
         }).then(function (result) {
             if (result.isConfirmed) {
-                document.getElementById('id_supplier_hidden').value = Array.from(supplierIds)[0];
+                document.getElementById('id_supplier_hidden').value = Array.from(supplierIds)[0] || '';
+                frmAddOrder.action = urlAddToOrder;
                 frmAddOrder.submit();
             }
         });
@@ -158,6 +191,7 @@
                 // Lanjut ke proses selanjutnya tanpa supplier -- dipilih sendiri
                 // nanti di form Pesan Barang.
                 document.getElementById('id_supplier_hidden').value = '';
+                frmAddOrder.action = urlAddToOrder;
                 frmAddOrder.submit();
             }
             // isDenied / dibatalkan: biarkan di halaman ini supaya user bisa

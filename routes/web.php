@@ -368,6 +368,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.
         Route::get('/{pelanggan}/edit', [InventoryPelangganController::class, 'edit'])->name('edit');
         Route::put('/{pelanggan}', [InventoryPelangganController::class, 'update'])->name('update');
         Route::delete('/{pelanggan}', [InventoryPelangganController::class, 'destroy'])->name('destroy');
+        Route::get('/{pelanggan}/pembelian', [InventoryPelangganController::class, 'pembelian'])->name('pembelian');
     });
 
     Route::prefix('supplier')->middleware('inventory.module:msupplier')->name('supplier.')->group(function () {
@@ -472,6 +473,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.
         Route::get('/estimasi/excel', [InventoryStokKritisController::class, 'estimasiExcel'])->name('estimasi.excel');
         Route::get('/overstok', [InventoryStokKritisController::class, 'overstok'])->name('overstok');
         Route::post('/add-to-order', [InventoryStokKritisController::class, 'addToOrder'])->name('add-to-order');
+        Route::post('/split-to-orders', [InventoryStokKritisController::class, 'splitToOrders'])->name('split-to-orders');
     });
 
     Route::prefix('stokopname')->middleware('inventory.module:stokopname')->name('stokopname.')->group(function () {
