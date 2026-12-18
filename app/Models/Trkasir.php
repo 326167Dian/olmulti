@@ -34,6 +34,7 @@ class Trkasir extends Model
         'poin_awal',
         'tambahan_poin',
         'redeem_poin',
+        'follow_up',
     ];
 
     protected $casts = [

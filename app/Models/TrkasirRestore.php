@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Model;
  * per baris trkasir_detail yang ikut terhapus -- mengikuti INSERT INTO trkasir_restore di
  * public/apotekberlian/masuk/modul/mod_trkasir/aksi_trkasir.php (act=hapus). Tabel ini
  * sudah ada di DB produksi (dibuat/di-ALTER otomatis oleh pastikan_skema_perubahan_trkasir()
- * legacy) -- tidak perlu migration baru, skema sudah dikonfirmasi cocok persis.
+ * legacy) -- skema lama tidak perlu migration, hanya satu kolom baru yang ditambah di sini:
+ * follow_up (lihat 2026_12_19_000000_add_follow_up_to_trkasir_tables.php), supaya status
+ * Follow Up transaksi tidak hilang saat transaksi dihapus lalu di-restore.
  */
 class TrkasirRestore extends Model
 {
@@ -63,5 +65,6 @@ class TrkasirRestore extends Model
         'poin_awal',
         'tambahan_poin',
         'redeem_poin',
+        'follow_up',
     ];
 }

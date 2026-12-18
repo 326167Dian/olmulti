@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CaraBayar;
 use App\Models\Trkasir;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -61,6 +62,16 @@ class InventoryPenjualansebelumController extends Controller
             ->editColumn('tgl_trkasir', fn ($row) => $row->tgl_trkasir?->format('Y-m-d'))
             ->editColumn('ttl_trkasir', fn ($row) => number_format($row->ttl_trkasir, 0, ',', '.'))
             ->addColumn('nm_carabayar', fn ($row) => optional(CaraBayar::find($row->id_carabayar))->nm_carabayar)
+            ->addColumn('follow_up', function ($row) {
+                $options = '';
+                foreach (['belum' => 'Belum', 'sudah' => 'Sudah'] as $value => $label) {
+                    $selected = $row->follow_up === $value ? ' selected' : '';
+                    $options .= '<option value="' . $value . '"' . $selected . '>' . $label . '</option>';
+                }
+
+                return '<select class="form-select form-select-sm select-follow-up" data-id="' . $row->id_trkasir . '">'
+                    . $options . '</select>';
+            })
             ->addColumn('aksi', function ($row) use ($isPemilik) {
                 $html = '<div class="dropdown">
                     <button class="btn btn-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">Aksi</button>
@@ -88,7 +99,24 @@ class InventoryPenjualansebelumController extends Controller
 
                 return $html;
             })
-            ->rawColumns(['aksi'])
+            ->rawColumns(['follow_up', 'aksi'])
             ->make(true);
+    }
+
+    /**
+     * Dipanggil lewat AJAX saat dropdown Follow Up di kolom baru diganti (lihat JS di
+     * index.blade.php) -- langsung menyimpan ke trkasir.follow_up tanpa reload tabel,
+     * supaya daftar transaksi yang sedang dilihat staf tidak ikut ter-refresh/ter-urutkan
+     * ulang (rentang tanggalnya 360 hari, scroll ulang akan mengganggu).
+     */
+    public function updateFollowUp(Request $request, Trkasir $trkasir)
+    {
+        $validated = $request->validate([
+            'follow_up' => 'required|in:belum,sudah',
+        ]);
+
+        $trkasir->update(['follow_up' => $validated['follow_up']]);
+
+        return response()->json(['status' => 'ok', 'follow_up' => $trkasir->follow_up]);
     }
 }

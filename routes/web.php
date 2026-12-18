@@ -863,6 +863,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.
     Route::prefix('penjualansebelum')->middleware('inventory.module:penjualansebelum')->name('penjualansebelum.')->group(function () {
         Route::get('/', [InventoryPenjualansebelumController::class, 'index'])->name('index');
         Route::get('/data', [InventoryPenjualansebelumController::class, 'data'])->name('data');
+        Route::put('/{trkasir}/follow-up', [InventoryPenjualansebelumController::class, 'updateFollowUp'])->name('follow-up');
 
         Route::get('/{trkasir}/struk', [InventoryTrkasirController::class, 'struk'])->name('struk');
         Route::get('/{trkasir}/kwitansi', [InventoryTrkasirController::class, 'kwitansi'])->name('kwitansi');
