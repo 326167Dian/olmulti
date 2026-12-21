@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\JenisObat;
 use App\Models\Product;
 use App\Models\Satuan;
+use App\Models\SatuanConversionLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -113,10 +114,18 @@ class InventoryBarangController extends Controller
                     $display .= " <span style='color:#999; font-size:0.9em;'>(" . e($row->updated_by) . ')</span>';
                 }
 
-                return $display . "<div class='mt-1'><button type='button' class='btn btn-xs btn-info btn-edit-zataktif' data-id='{$row->id_barang}' data-value='" . e($row->zataktif) . "'>Edit</button></div>";
+                $display .= "<div class='mt-1'><button type='button' class='btn btn-xs btn-info btn-edit-zataktif' data-id='{$row->id_barang}' data-value='" . e($row->zataktif) . "'>Edit</button></div>";
+
+                // Dibatasi tinggi+scroll internal (bukan dibiarkan selebar isinya) -- entri yang
+                // panjang sebelumnya membuat SELURUH tabel melebar jauh, mendorong kolom Aksi
+                // (paling kanan) keluar layar sampai perlu scroll horizontal yang jauh untuk
+                // menjangkaunya.
+                return "<div style='max-width:280px; max-height:140px; overflow-y:auto;'>{$display}</div>";
             })
             ->editColumn('indikasi', function ($row) {
-                return (string) $row->indikasi . "<div class='mt-1'><button type='button' class='btn btn-xs btn-info btn-edit-indikasi' data-id='{$row->id_barang}' data-value='" . e($row->indikasi) . "'>Edit</button></div>";
+                $display = (string) $row->indikasi . "<div class='mt-1'><button type='button' class='btn btn-xs btn-info btn-edit-indikasi' data-id='{$row->id_barang}' data-value='" . e($row->indikasi) . "'>Edit</button></div>";
+
+                return "<div style='max-width:320px; max-height:140px; overflow-y:auto;'>{$display}</div>";
             })
             ->addColumn('aksi', function ($row) use ($isPemilik) {
                 if (!$isPemilik) {
@@ -258,17 +267,28 @@ class InventoryBarangController extends Controller
         ]);
 
         if ($validated['sat_barang'] !== $barang->sat_barang) {
-            $dipakaiTrbmasuk = DB::table('trbmasuk_detail')
-                ->where('kd_barang', $barang->kd_barang)
-                ->where('sat_dtrbmasuk', $barang->sat_barang)
-                ->exists();
-            $dipakaiTrkasir = DB::table('trkasir_detail')
-                ->where('kd_barang', $barang->kd_barang)
-                ->where('sat_dtrkasir', $barang->sat_barang)
-                ->exists();
+            $dipakai = $this->hitungPemakaianSatuan($barang);
 
-            if ($dipakaiTrbmasuk || $dipakaiTrkasir) {
-                return back()->withInput()->with('error', 'Satuan tidak bisa diubah karena obat ini sudah digunakan dalam transaksi, bila ingin diubah hubungi developer.');
+            if ($dipakai['total'] > 0) {
+                if (!Auth::guard('admin')->user()->isPemilik()) {
+                    return back()->withInput()->with('error', 'Satuan tidak bisa diubah karena obat ini sudah digunakan dalam transaksi. Hanya pemilik yang bisa melakukan konversi satuan untuk barang yang sudah bertransaksi.');
+                }
+
+                if ((int) $barang->konversi < 1 || (int) $validated['konversi'] < 1) {
+                    return back()->withInput()->with('error', 'Konversi lama maupun baru harus lebih besar dari 0 untuk mengonversi satuan barang yang sudah dipakai di transaksi.');
+                }
+
+                if (!$request->boolean('konfirmasi_konversi')) {
+                    return view('inventory.barang.konfirmasi-satuan', [
+                        'judul' => 'Inventory',
+                        'barang' => $barang,
+                        'form' => $validated,
+                        'dipakai' => $dipakai,
+                        'ratio' => $validated['konversi'] / $barang->konversi,
+                    ]);
+                }
+
+                return $this->terapkanKonversiSatuan($barang, $validated);
             }
         }
 
@@ -293,6 +313,209 @@ class InventoryBarangController extends Controller
         ]);
 
         return redirect()->route('inventory.barang.index')->with('success', 'Barang berhasil diperbarui.');
+    }
+
+    /**
+     * Hitung berapa baris histori (trkasir_detail/trbmasuk_detail/batch) yang masih
+     * merujuk ke satuan retail SAAT INI milik barang ini -- dipakai untuk menentukan
+     * apakah perubahan sat_barang butuh alur konversi (lihat update()) atau boleh
+     * langsung disimpan seperti field lain.
+     */
+    private function hitungPemakaianSatuan(Product $barang): array
+    {
+        $trkasir = DB::table('trkasir_detail')
+            ->where('kd_barang', $barang->kd_barang)
+            ->where('sat_dtrkasir', $barang->sat_barang)
+            ->count();
+
+        $trbmasuk = DB::table('trbmasuk_detail')
+            ->where('kd_barang', $barang->kd_barang)
+            ->where('sat_dtrbmasuk', $barang->sat_barang)
+            ->count();
+
+        $batch = DB::table('batch')
+            ->where('kd_barang', $barang->kd_barang)
+            ->where('satuan', $barang->sat_barang)
+            ->count();
+
+        return [
+            'trkasir' => $trkasir,
+            'trbmasuk' => $trbmasuk,
+            'batch' => $batch,
+            'total' => $trkasir + $trbmasuk + $batch,
+        ];
+    }
+
+    /**
+     * Konversi satuan retail barang yang sudah dipakai di histori transaksi (pemilik-only,
+     * lihat update()). Semua baris lama di-snapshot dulu ke satuan_conversion_logs (supaya
+     * bisa di-rollback manual kalau rasio yang diinput keliru), baru dieksekusi dalam satu
+     * DB transaction:
+     * - Kalau konversi TIDAK berubah: cuma label satuan (sat_barang/sat_dtrkasir/
+     *   sat_dtrbmasuk/batch.satuan) yang diganti -- qty & harga tidak disentuh.
+     * - Kalau konversi berubah: qty_dtrkasir/qty_dtrbmasuk/batch.qty di-skala kali rasio
+     *   (konversi_baru/konversi_lama), dan harga per unit di tabel barang di-skala
+     *   berlawanan arah (dibagi rasio) -- supaya nilai total tiap transaksi historis
+     *   (hrgttl_dtrkasir/hrgttl_dtrbmasuk, yang TIDAK disentuh di sini) tetap sama persis
+     *   seperti sebelum konversi.
+     */
+    private function terapkanKonversiSatuan(Product $barang, array $validated)
+    {
+        $satuanLama = $barang->sat_barang;
+        $satuanBaru = $validated['sat_barang'];
+        $konversiLama = (int) $barang->konversi;
+        $konversiBaru = (int) $validated['konversi'];
+        $ratio = $konversiBaru / $konversiLama;
+        $konversiBerubah = $konversiBaru !== $konversiLama;
+
+        DB::transaction(function () use ($barang, $validated, $satuanLama, $satuanBaru, $konversiLama, $konversiBaru, $ratio, $konversiBerubah) {
+            $trkasirRows = DB::table('trkasir_detail')
+                ->where('kd_barang', $barang->kd_barang)
+                ->where('sat_dtrkasir', $satuanLama)
+                ->select('id_dtrkasir', 'qty_dtrkasir', 'sat_dtrkasir', 'hrgjual_dtrkasir', 'modal')
+                ->get();
+
+            $trbmasukRows = DB::table('trbmasuk_detail')
+                ->where('kd_barang', $barang->kd_barang)
+                ->where('sat_dtrbmasuk', $satuanLama)
+                ->select('id_dtrbmasuk', 'qty_dtrbmasuk', 'sat_dtrbmasuk', 'konversi')
+                ->get();
+
+            $batchRows = DB::table('batch')
+                ->where('kd_barang', $barang->kd_barang)
+                ->where('satuan', $satuanLama)
+                ->select('id_batch', 'qty', 'satuan')
+                ->get();
+
+            SatuanConversionLog::create([
+                'id_barang' => $barang->id_barang,
+                'kd_barang' => $barang->kd_barang,
+                'nm_barang' => $barang->nm_barang,
+                'satuan_lama' => $satuanLama,
+                'satuan_baru' => $satuanBaru,
+                'konversi_lama' => $konversiLama,
+                'konversi_baru' => $konversiBaru,
+                'jumlah_trkasir_detail' => $trkasirRows->count(),
+                'jumlah_trbmasuk_detail' => $trbmasukRows->count(),
+                'jumlah_batch' => $batchRows->count(),
+                'snapshot_barang' => [
+                    'sat_barang' => $barang->sat_barang,
+                    'konversi' => $barang->konversi,
+                    'hrgsat_barang' => $barang->hrgsat_barang,
+                    'hrgjual_barang' => $barang->hrgjual_barang,
+                    'hrgjual_barang1' => $barang->hrgjual_barang1,
+                    'hrgjual_barang2' => $barang->hrgjual_barang2,
+                    'stok_barang' => $barang->stok_barang,
+                    'stok_buffer' => $barang->stok_buffer,
+                ],
+                'snapshot_trkasir_detail' => $trkasirRows->toArray(),
+                'snapshot_trbmasuk_detail' => $trbmasukRows->toArray(),
+                'snapshot_batch' => $batchRows->toArray(),
+                'id_admin' => Auth::guard('admin')->id(),
+                'nama_admin' => Auth::guard('admin')->user()->nama_lengkap,
+                'created_at' => now(),
+            ]);
+
+            // Tabel `batch` (dan sebagian baris trkasir_detail/trbmasuk_detail) punya
+            // `exp_date = '0000-00-00'` peninggalan data lama. `batch` tidak punya index di
+            // kd_barang, jadi UPDATE multi-baris di bawah ini full-table-scan dan MariaDB
+            // (mode NO_ZERO_DATE) menolaknya walau exp_date sendiri tidak ikut diubah --
+            // longgarkan sql_mode SESI INI saja untuk 3 UPDATE massal ini, lalu kembalikan
+            // persis seperti semula (data tanggal lama tidak disentuh/"diperbaiki").
+            $sqlModeAsal = DB::selectOne('SELECT @@sql_mode AS mode')->mode;
+            DB::statement("SET sql_mode = ''");
+
+            if ($konversiBerubah) {
+                $ratioSql = sprintf('%.10F', $ratio);
+
+                // hrgjual_dtrkasir/modal WAJIB ikut dibagi rasio, bukan cuma qty_dtrkasir --
+                // hrgttl_dtrkasir (dan profit) TIDAK disentuh di sini supaya tetap sama persis
+                // seperti sebelumnya, tapi kolom2 itu DIHITUNG ULANG dari qty*hrgjual setiap kali
+                // baris ini diedit lagi (lihat detailUpdateQty() di InventoryTrkasirController) --
+                // kalau cuma qty yang diskalakan, hasil hitung ulang itu jadi salah (laba rugi
+                // meleset) karena harga per unit masih mengacu ke satuan lama. Sudah diverifikasi
+                // di 8 sampel acak: qty_dtrkasir * hrgjual_dtrkasir (dikurangi disc%) = hrgttl_dtrkasir
+                // selalu cocok persis -- jadi aman dibagi rasio yang sama.
+                DB::table('trkasir_detail')
+                    ->where('kd_barang', $barang->kd_barang)
+                    ->where('sat_dtrkasir', $satuanLama)
+                    ->update([
+                        'qty_dtrkasir' => DB::raw('qty_dtrkasir * ' . $ratioSql),
+                        'sat_dtrkasir' => $satuanBaru,
+                        'hrgjual_dtrkasir' => DB::raw('hrgjual_dtrkasir / ' . $ratioSql),
+                        'modal' => DB::raw('modal / ' . $ratioSql),
+                    ]);
+
+                // trbmasuk_detail SENGAJA beda dari trkasir_detail: hnasat_dtrbmasuk/
+                // hrgsat_dtrbmasuk/hrgjual_dtrbmasuk dipakai per SATUAN GROSIR (box), bukan per
+                // retail -- terverifikasi lewat sampel acak, hrgttl_dtrbmasuk = qty_grosir *
+                // hrgsat_dtrbmasuk (BUKAN qty_dtrbmasuk * hrgsat_dtrbmasuk) begitu konversi>1.
+                // Karena harga per box itu tidak berubah walau konversi retail-nya diubah (boxnya
+                // sama, cuma dianggap berisi berapa retail yang beda), kolom harga ini TIDAK
+                // ikut di-skala -- hanya qty_dtrbmasuk (hitungan retail) & konversi yang berubah.
+                DB::table('trbmasuk_detail')
+                    ->where('kd_barang', $barang->kd_barang)
+                    ->where('sat_dtrbmasuk', $satuanLama)
+                    ->update([
+                        'qty_dtrbmasuk' => DB::raw('qty_dtrbmasuk * ' . $ratioSql),
+                        'sat_dtrbmasuk' => $satuanBaru,
+                        'konversi' => $konversiBaru,
+                    ]);
+
+                DB::table('batch')
+                    ->where('kd_barang', $barang->kd_barang)
+                    ->where('satuan', $satuanLama)
+                    ->update([
+                        'qty' => DB::raw('qty * ' . $ratioSql),
+                        'satuan' => $satuanBaru,
+                    ]);
+            } else {
+                DB::table('trkasir_detail')
+                    ->where('kd_barang', $barang->kd_barang)
+                    ->where('sat_dtrkasir', $satuanLama)
+                    ->update(['sat_dtrkasir' => $satuanBaru]);
+
+                DB::table('trbmasuk_detail')
+                    ->where('kd_barang', $barang->kd_barang)
+                    ->where('sat_dtrbmasuk', $satuanLama)
+                    ->update(['sat_dtrbmasuk' => $satuanBaru]);
+
+                DB::table('batch')
+                    ->where('kd_barang', $barang->kd_barang)
+                    ->where('satuan', $satuanLama)
+                    ->update(['satuan' => $satuanBaru]);
+            }
+
+            DB::statement('SET sql_mode = ' . DB::getPdo()->quote($sqlModeAsal));
+
+            $barang->update([
+                'nm_barang' => $validated['nm_barang'],
+                'sat_barang' => $satuanBaru,
+                'sat_grosir' => $validated['sat_grosir'],
+                'jenisobat' => $validated['jenisobat'] ?? '',
+                'konversi' => $konversiBaru,
+                'hrgsat_barang' => $konversiBerubah ? $barang->hrgsat_barang / $ratio : $validated['hrgsat_barang'],
+                'hrgsat_grosir' => $validated['hrgsat_grosir'],
+                'hrgjual_barang' => $konversiBerubah ? $barang->hrgjual_barang / $ratio : $validated['hrgjual_barang'],
+                'hrgjual_barang1' => $konversiBerubah ? $barang->hrgjual_barang1 / $ratio : $validated['hrgjual_barang1'],
+                'hrgjual_barang2' => $konversiBerubah ? $barang->hrgjual_barang2 / $ratio : $validated['hrgjual_barang2'],
+                // stok_barang/stok_buffer adalah KUANTITAS (seperti qty_dtrkasir dkk), jadi
+                // dikali rasio -- BUKAN dibagi seperti harga -- supaya jumlah stok fisik yang
+                // sama tetap benar ketika dihitung ulang dalam satuan baru.
+                'stok_barang' => $konversiBerubah ? $barang->stok_barang * $ratio : $barang->stok_barang,
+                'stok_buffer' => $konversiBerubah ? $barang->stok_buffer * $ratio : $barang->stok_buffer,
+                'indikasi' => $validated['indikasi'] ?? '',
+                'ket_barang' => $validated['ket_barang'] ?? '',
+                'dosis' => $validated['dosis'] ?? '',
+                'zataktif' => $validated['zataktif'] ?? '',
+                'tgl' => now()->toDateString(),
+                'waktu' => now(),
+                'updated_by' => Auth::guard('admin')->user()->nama_lengkap,
+            ]);
+        });
+
+        return redirect()->route('inventory.barang.index')
+            ->with('success', "Satuan berhasil diubah dari {$satuanLama} ke {$satuanBaru}" . ($konversiBerubah ? " (rasio konversi x{$ratio})." : '.') . ' Histori transaksi telah disesuaikan otomatis.');
     }
 
     public function destroy(Product $barang)

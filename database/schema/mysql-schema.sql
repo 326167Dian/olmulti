@@ -79,6 +79,7 @@ CREATE TABLE `admin` (
   `shiftkerja` varchar(1) NOT NULL DEFAULT 'N',
   `neraca` varchar(1) NOT NULL DEFAULT 'N',
   `lapstokopname` varchar(1) NOT NULL DEFAULT 'N',
+  `lapbatch` varchar(1) NOT NULL DEFAULT 'N',
   `komisi` varchar(1) NOT NULL DEFAULT 'N',
   `kartustok` varchar(1) NOT NULL DEFAULT 'N',
   `catatan` varchar(1) NOT NULL DEFAULT 'N',
@@ -166,6 +167,33 @@ CREATE TABLE `barang` (
   UNIQUE KEY `kd_barang` (`kd_barang`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+/*!50003 SET @saved_cs_client      = @@character_set_client */ ;
+/*!50003 SET @saved_cs_results     = @@character_set_results */ ;
+/*!50003 SET @saved_col_connection = @@collation_connection */ ;
+/*!50003 SET character_set_client  = utf8mb4 */ ;
+/*!50003 SET character_set_results = utf8mb4 */ ;
+/*!50003 SET collation_connection  = utf8mb4_unicode_ci */ ;
+/*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
+/*!50003 SET sql_mode              = 'NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION' */ ;
+DELIMITER ;;
+/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `trg_barang_stok_log` AFTER UPDATE ON `barang` FOR EACH ROW BEGIN
+                IF NEW.stok_barang <> OLD.stok_barang THEN
+                    INSERT INTO stok_movement_log
+                        (id_barang, kd_barang, nm_barang, stok_sebelum, stok_sesudah,
+                         selisih, kd_transaksi, modul_sumber, id_admin, waktu)
+                    VALUES
+                        (NEW.id_barang, NEW.kd_barang, NEW.nm_barang,
+                         OLD.stok_barang, NEW.stok_barang, NEW.stok_barang - OLD.stok_barang,
+                         @stok_log_transaksi,
+                         COALESCE(@stok_log_modul, 'TANPA_SUMBER_LANGSUNG_DB'),
+                         @stok_log_admin, NOW());
+                END IF;
+            END */;;
+DELIMITER ;
+/*!50003 SET sql_mode              = @saved_sql_mode */ ;
+/*!50003 SET character_set_client  = @saved_cs_client */ ;
+/*!50003 SET character_set_results = @saved_cs_results */ ;
+/*!50003 SET collation_connection  = @saved_col_connection */ ;
 DROP TABLE IF EXISTS `barang_supplier`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -321,6 +349,7 @@ CREATE TABLE `company_settings` (
   `telepon` varchar(14) DEFAULT NULL,
   `catatan` varchar(256) DEFAULT NULL,
   `komisi_reseller` decimal(5,2) NOT NULL DEFAULT 5.00,
+  `omzet_minimal_komisi` decimal(15,2) NOT NULL DEFAULT 0.00,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `meta_pixel_id` varchar(30) DEFAULT NULL,
@@ -887,6 +916,17 @@ CREATE TABLE `order_online` (
   `jarak_km` decimal(6,2) DEFAULT NULL,
   `biaya_ongkir` double NOT NULL DEFAULT 0,
   `layanan_pengiriman` varchar(255) DEFAULT NULL,
+  `kurir_company` varchar(50) DEFAULT NULL,
+  `kurir_type` varchar(50) DEFAULT NULL,
+  `biteship_order_id` varchar(100) DEFAULT NULL,
+  `biteship_status` varchar(50) DEFAULT NULL,
+  `biteship_price` decimal(12,2) DEFAULT NULL,
+  `kurir_tracking_id` varchar(100) DEFAULT NULL,
+  `kurir_waybill_id` varchar(100) DEFAULT NULL,
+  `kurir_driver_name` varchar(100) DEFAULT NULL,
+  `kurir_driver_phone` varchar(30) DEFAULT NULL,
+  `kurir_driver_plate` varchar(30) DEFAULT NULL,
+  `kurir_link` varchar(500) DEFAULT NULL,
   `estimasi_antar` datetime DEFAULT NULL,
   `tipe_pembayaran` varchar(30) DEFAULT NULL,
   `diskon` int(11) DEFAULT NULL,
@@ -912,6 +952,7 @@ CREATE TABLE `order_online` (
   PRIMARY KEY (`id`),
   KEY `order_online_user_id_foreign` (`user_id`),
   KEY `order_online_lokasi_antar_id_foreign` (`lokasi_antar_id`),
+  KEY `order_online_biteship_order_id_index` (`biteship_order_id`),
   CONSTRAINT `order_online_lokasi_antar_id_foreign` FOREIGN KEY (`lokasi_antar_id`) REFERENCES `lokasi_antar` (`id`) ON DELETE SET NULL,
   CONSTRAINT `order_online_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -968,7 +1009,7 @@ CREATE TABLE `orders` (
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'NO_AUTO_VALUE_ON_ZERO' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50003 TRIGGER `update_kdbm_after_order` AFTER INSERT ON `orders` FOR EACH ROW UPDATE kdbm
+/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `update_kdbm_after_order` AFTER INSERT ON `orders` FOR EACH ROW UPDATE kdbm
     SET stt_kdbm = 'OFF'
     WHERE kd_trbmasuk = NEW.kd_trbmasuk */;;
 DELIMITER ;
@@ -1033,6 +1074,7 @@ DROP TABLE IF EXISTS `page_visits`;
 CREATE TABLE `page_visits` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `page` varchar(255) NOT NULL DEFAULT 'home-page',
+  `ref_id` varchar(255) DEFAULT NULL,
   `ip_address` varchar(255) DEFAULT NULL,
   `user_agent` text DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -1169,6 +1211,30 @@ CREATE TABLE `pto` (
   KEY `idx_pto_pelanggan` (`id_pelanggan`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `qris_payments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `qris_payments` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `source` enum('marketplace','kasir') NOT NULL,
+  `reference_no` char(36) NOT NULL,
+  `hub_reference_no` varchar(255) DEFAULT NULL,
+  `order_id` bigint(20) unsigned DEFAULT NULL,
+  `kd_trkasir` varchar(100) DEFAULT NULL,
+  `amount` bigint(20) unsigned NOT NULL,
+  `qr_content` text DEFAULT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'pending',
+  `paid_at` timestamp NULL DEFAULT NULL,
+  `expires_at` datetime NOT NULL,
+  `last_checked_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `qris_payments_reference_no_unique` (`reference_no`),
+  KEY `qris_payments_order_id_foreign` (`order_id`),
+  CONSTRAINT `qris_payments_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `order_online` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `rekapso`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -1243,6 +1309,69 @@ CREATE TABLE `satuan` (
   PRIMARY KEY (`id_satuan`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `satuan_barang`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `satuan_barang` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `kd_barang` bigint(20) NOT NULL,
+  `urutan` tinyint(3) unsigned NOT NULL,
+  `id_satuan` int(11) NOT NULL,
+  `rasio_ke_bawah` decimal(10,2) NOT NULL DEFAULT 1.00,
+  `harga_jual` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `harga_beli` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `status` enum('aktif','nonaktif') NOT NULL DEFAULT 'aktif',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `satuan_barang_kd_barang_urutan_unique` (`kd_barang`,`urutan`),
+  KEY `satuan_barang_id_satuan_foreign` (`id_satuan`),
+  CONSTRAINT `satuan_barang_id_satuan_foreign` FOREIGN KEY (`id_satuan`) REFERENCES `satuan` (`id_satuan`),
+  CONSTRAINT `satuan_barang_kd_barang_foreign` FOREIGN KEY (`kd_barang`) REFERENCES `barang` (`kd_barang`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `satuan_conversion_logs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `satuan_conversion_logs` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `id_barang` bigint(20) unsigned NOT NULL,
+  `kd_barang` bigint(20) NOT NULL,
+  `nm_barang` varchar(100) NOT NULL,
+  `satuan_lama` varchar(15) NOT NULL,
+  `satuan_baru` varchar(15) NOT NULL,
+  `konversi_lama` int(11) NOT NULL,
+  `konversi_baru` int(11) NOT NULL,
+  `jumlah_trkasir_detail` int(10) unsigned NOT NULL DEFAULT 0,
+  `jumlah_trbmasuk_detail` int(10) unsigned NOT NULL DEFAULT 0,
+  `jumlah_batch` int(10) unsigned NOT NULL DEFAULT 0,
+  `snapshot_barang` longtext NOT NULL,
+  `snapshot_trkasir_detail` longtext NOT NULL,
+  `snapshot_trbmasuk_detail` longtext NOT NULL,
+  `snapshot_batch` longtext NOT NULL,
+  `id_admin` int(11) NOT NULL,
+  `nama_admin` varchar(100) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `seo_metas`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `seo_metas` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `seoable_type` varchar(255) NOT NULL,
+  `seoable_id` bigint(20) unsigned NOT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` varchar(500) DEFAULT NULL,
+  `og_image` varchar(255) DEFAULT NULL,
+  `noindex` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `seo_metas_seoable_type_seoable_id_unique` (`seoable_type`,`seoable_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `sessions`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -1283,6 +1412,24 @@ CREATE TABLE `setheader` (
   PRIMARY KEY (`id_setheader`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `sinkronisasi_stok_logs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `sinkronisasi_stok_logs` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `kode_sinkron` varchar(30) NOT NULL,
+  `id_barang` int(11) NOT NULL,
+  `kd_barang` bigint(20) unsigned NOT NULL,
+  `nm_barang` varchar(100) NOT NULL,
+  `stok_sebelum` double NOT NULL,
+  `stok_sesudah` double NOT NULL,
+  `selisih` double NOT NULL,
+  `id_admin` int(11) NOT NULL,
+  `waktu` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `sinkronisasi_stok_logs_kode_sinkron_index` (`kode_sinkron`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `soal`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -1308,6 +1455,26 @@ CREATE TABLE `soal_header` (
   `durasi` int(11) NOT NULL,
   PRIMARY KEY (`id_soal`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `stok_movement_log`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `stok_movement_log` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `id_barang` int(11) NOT NULL,
+  `kd_barang` bigint(20) unsigned NOT NULL,
+  `nm_barang` varchar(100) NOT NULL,
+  `stok_sebelum` double NOT NULL,
+  `stok_sesudah` double NOT NULL,
+  `selisih` double NOT NULL,
+  `kd_transaksi` varchar(100) DEFAULT NULL,
+  `modul_sumber` varchar(60) NOT NULL,
+  `id_admin` int(11) DEFAULT NULL,
+  `waktu` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `stok_movement_log_kd_barang_waktu_index` (`kd_barang`,`waktu`),
+  KEY `stok_movement_log_modul_sumber_index` (`modul_sumber`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `stok_opname`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -1399,7 +1566,7 @@ CREATE TABLE `trbmasuk` (
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'NO_AUTO_VALUE_ON_ZERO' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50003 TRIGGER `update_kdbm_after_trbmasuk` AFTER INSERT ON `trbmasuk` FOR EACH ROW UPDATE kdbm
+/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `update_kdbm_after_trbmasuk` AFTER INSERT ON `trbmasuk` FOR EACH ROW UPDATE kdbm
     SET stt_kdbm = 'OFF'
     WHERE kd_trbmasuk = NEW.kd_trbmasuk */;;
 DELIMITER ;
@@ -1432,6 +1599,7 @@ CREATE TABLE `trbmasuk_detail` (
   `waktu` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `tipe` int(11) NOT NULL,
   `tipe_barang` enum('reguler','bonus') NOT NULL DEFAULT 'reguler',
+  `id_admin` int(11) DEFAULT NULL,
   PRIMARY KEY (`id_dtrbmasuk`),
   KEY `fk_barangmasuk` (`id_barang`),
   KEY `idx_trbmasuk_detail_kd_barang` (`kd_barang`)
@@ -1492,6 +1660,7 @@ CREATE TABLE `trkasir` (
   `poin_awal` int(11) NOT NULL,
   `tambahan_poin` int(11) NOT NULL,
   `redeem_poin` int(11) NOT NULL,
+  `follow_up` enum('belum','sudah') NOT NULL DEFAULT 'belum',
   PRIMARY KEY (`id_trkasir`),
   UNIQUE KEY `kd_trkasir` (`kd_trkasir`),
   KEY `idx_trkasir_shift_tgl_carabayar_kd` (`shift`,`tgl_trkasir`,`id_carabayar`,`kd_trkasir`)
@@ -1506,7 +1675,7 @@ CREATE TABLE `trkasir` (
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'NO_AUTO_VALUE_ON_ZERO' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50003 TRIGGER `update_kdtk_after_trkasir` AFTER INSERT ON `trkasir` FOR EACH ROW UPDATE kdtk
+/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `update_kdtk_after_trkasir` AFTER INSERT ON `trkasir` FOR EACH ROW UPDATE kdtk
     SET stt_kdtk = 'OFF'
     WHERE kd_trkasir = NEW.kd_trkasir */;;
 DELIMITER ;
@@ -1649,6 +1818,7 @@ CREATE TABLE `trkasir_restore` (
   `poin_awal` int(11) DEFAULT NULL,
   `tambahan_poin` int(11) DEFAULT NULL,
   `redeem_poin` int(11) DEFAULT NULL,
+  `follow_up` enum('belum','sudah') NOT NULL DEFAULT 'belum',
   PRIMARY KEY (`id_butrkasir`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1865,4 +2035,21 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_10_15_000
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_10_19_190000_add_meta_pixel_to_company_settings_table',28);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (70,'2026_10_20_000000_add_display_to_barang_table',29);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (71,'2026_10_22_210042_create_testimonis_table',30);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (72,'2026_10_22_211358_add_rating_to_testimonis_table',31);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (72,'2026_10_22_211358_add_rating_to_testimonis_table',30);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (73,'2026_10_29_170250_create_satuan_barang_table',31);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_04_000000_fix_id_shift_auto_increment_on_waktukerja_table',31);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_11_04_000001_seed_fitur_starter_premium_rows',31);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_11_04_000002_add_id_admin_to_trbmasuk_detail_table',31);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_11_05_000003_create_qris_payments_table',32);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_11_08_000000_seed_fitur_ecommerce_row',33);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_11_09_000000_add_kurir_instan_to_order_online_table',34);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_11_09_000001_seed_qris_carabayar_row',34);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (81,'2026_11_09_000002_add_ref_id_to_page_visits_table',35);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (82,'2026_11_11_000000_add_mysifa_to_admin_table_if_missing',36);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (83,'2026_11_24_163114_create_sinkronisasi_stok_logs_table',37);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (84,'2026_11_24_000001_create_seo_metas_table',38);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (85,'2026_12_03_201703_create_stok_movement_log_table',39);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_11_28_103808_add_lapbatch_flag_to_admin_table',40);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (87,'2026_12_08_165906_add_omzet_minimal_komisi_to_company_settings_table',41);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_12_19_000000_add_follow_up_to_trkasir_tables',42);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (89,'2026_12_21_000000_create_satuan_conversion_logs_table',43);

@@ -33,6 +33,7 @@
                         <tr>
                             <th>No</th>
                             <th>Nama Barang</th>
+                            <th class="d-none">Kode Barang</th>
                             <th style="text-align:center;">Rak Obat</th>
                             <th style="text-align:center;">Stok</th>
                             <th style="text-align:right;">Harga Jual</th>
@@ -121,6 +122,7 @@
             columns: [
                 { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false, className: 'text-center' },
                 { data: 'nm_barang', name: 'nm_barang' },
+                { data: 'kd_barang', name: 'kd_barang', visible: false, orderable: false },
                 { data: 'jenisobat', name: 'jenisobat', className: 'text-center' },
                 { data: 'stok_barang', name: 'stok_barang', className: 'text-center' },
                 { data: 'hrgjual_barang', name: 'hrgjual_barang' },
