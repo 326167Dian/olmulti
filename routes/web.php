@@ -326,6 +326,10 @@ Route::prefix('/backend')->middleware(['auth:admin', 'ecommerce.active'])->group
 
 // Sistem Inventory (adaptasi Laravel dari public/apotekberlian, database yang sama)
 Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.lock'])->name('inventory.')->group(function () {
+    // Bantuan > Tutorial Inventory (halaman & gambar hanya untuk admin yang sudah login)
+    Route::get('/tutorial', [\App\Http\Controllers\InventoryTutorialController::class, 'index'])->name('tutorial.index');
+    Route::get('/tutorial/img/{file}', [\App\Http\Controllers\InventoryTutorialController::class, 'image'])->where('file', '[A-Za-z0-9_-]+\.jpg')->name('tutorial.img');
+
     Route::get('/', [InventoryController::class, 'index'])->name('index');
     Route::get('/sales-chart-data', [InventoryController::class, 'salesChartData'])->name('sales-chart-data');
 

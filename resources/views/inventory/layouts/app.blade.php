@@ -460,6 +460,15 @@
                         </li>
                     @endif
 
+                    {{-- Tutorial modul inventory (17 tutorial bergambar), dibuka di tab baru. --}}
+                    <li class="nav-group-title">BANTUAN</li>
+                    <li class="nav-menu-item">
+                        <a href="{{ route('inventory.tutorial.index') }}" target="_blank" rel="noopener">
+                            <i class="feather icon-book-open"></i>
+                            <span class="nav-menu-item-title">Tutorial Inventory</span>
+                        </a>
+                    </li>
+
                     <li class="nav-menu-item">
                         <a href="javascript:void(0)" onclick="logoutConfirm(event)">
                             <i class="feather icon-log-out"></i>
