@@ -87,6 +87,12 @@ class TenantMigrateCommand extends Command
         $connection = DB::connection('tenant');
 
         foreach ($this->splitSqlStatements(file_get_contents($dump)) as $statement) {
+            // Dump dari lokal membawa "DEFINER=`root`@`localhost`" pada trigger.
+            // User database di shared hosting tidak punya hak SET USER, jadi
+            // DEFINER dibuang: trigger otomatis dimiliki user yang menjalankan.
+            $statement = preg_replace('/\/\*!50017\s+DEFINER\s*=\s*\S+?\s*\*\/\s*/i', '', $statement);
+            $statement = preg_replace('/\bDEFINER\s*=\s*`[^`]*`@`[^`]*`\s*/i', '', $statement);
+
             $connection->unprepared($statement);
         }
     }
