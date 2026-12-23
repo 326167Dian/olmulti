@@ -1,6 +1,6 @@
 <?php
 
-return [
+$tenants = [
 
     /*
     |--------------------------------------------------------------------------
@@ -8,17 +8,38 @@ return [
     |--------------------------------------------------------------------------
     |
     | Key array = hostname yang dipakai untuk mengakses apotek tersebut.
-    | Satu baris = satu apotek = satu database MySQL sendiri (host, username,
-    | password tetap sama dari .env, hanya nama database yang beda).
+    | Satu baris = satu apotek = satu database MySQL sendiri. Host diambil dari
+    | .env. Username database diisi per apotek (TENANT_<KEY>_USERNAME);
+    | password per apotek opsional (TENANT_<KEY>_PASSWORD) -- kalau kosong,
+    | memakai DB_PASSWORD dari .env (satu password untuk semua database).
     |
     | Menambah apotek baru:
-    | 1. Tambah baris baru di sini.
-    | 2. Buat database-nya di MySQL.
+    | 1. Buat database + user-nya di hPanel (password boleh sama dengan DB_PASSWORD).
+    | 2. Tambah baris baru di sini + TENANT_<KEY>_DATABASE/_USERNAME di .env,
+    |    lalu buat subdomain yang diarahkan (symlink) ke folder public.
     | 3. Jalankan: php artisan tenant:migrate <key>
     | 4. Tambah entry di hosts file (lihat README/catatan tim) kalau testing lokal.
     |
     */
 
+    'pemudafarma.mysifafast.my.id' => [
+        'key' => 'pemudafarma',
+        'name' => 'Apotek PEMUDA FARMA',
+        'database' => env('TENANT_PEMUDAFARMA_DATABASE'),
+        'username' => env('TENANT_PEMUDAFARMA_USERNAME'),
+        'password' => env('TENANT_PEMUDAFARMA_PASSWORD'),
+    ],
+
+];
+
+// Tenant contoh untuk development lokal (hosts file: 127.0.0.1 apotek1.mysifa.test).
+// Hanya aktif kalau APP_ENV=local, supaya tidak muncul di halaman landing dan
+// tidak ikut "php artisan tenant:migrate" di hosting.
+if (env('APP_ENV') !== 'local') {
+    return $tenants;
+}
+
+return $tenants + [
     'apotek1.mysifa.test' => [
         'key' => 'apotek1',
         'name' => 'Apotek Satu',

@@ -64,7 +64,8 @@ return [
 
         // Koneksi dinamis: 'database' di-override per-request oleh
         // App\Http\Middleware\IdentifyTenant sesuai apotek yang diakses
-        // (lihat config/tenants.php). Host/username/password tetap sama.
+        // (lihat config/tenants.php). Username/password juga bisa di-override
+        // per apotek; kalau tidak diisi, pakai DB_USERNAME/DB_PASSWORD.
         'tenant' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),

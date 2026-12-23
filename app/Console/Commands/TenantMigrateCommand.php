@@ -32,10 +32,17 @@ class TenantMigrateCommand extends Command
             return self::FAILURE;
         }
 
+        // Simpan kredensial bawaan (.env) supaya tenant tanpa username/password
+        // sendiri tidak ikut memakai kredensial tenant sebelumnya di loop ini.
+        $defaultUsername = Config::get('database.connections.tenant.username');
+        $defaultPassword = Config::get('database.connections.tenant.password');
+
         foreach ($targets as $tenant) {
             $this->info("Migrasi database [{$tenant['database']}] untuk {$tenant['name']}...");
 
             Config::set('database.connections.tenant.database', $tenant['database']);
+            Config::set('database.connections.tenant.username', ($tenant['username'] ?? null) ?: $defaultUsername);
+            Config::set('database.connections.tenant.password', ($tenant['password'] ?? null) ?: $defaultPassword);
             DB::purge('tenant');
             DB::setDefaultConnection('tenant');
 

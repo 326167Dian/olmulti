@@ -35,6 +35,17 @@ class IdentifyTenant
         }
 
         Config::set('database.connections.tenant.database', $tenant['database']);
+
+        // Di Hostinger tiap database punya user sendiri, jadi username (dan
+        // kalau diisi, password) bisa beda per apotek. Kosong = pakai DB_USERNAME
+        // / DB_PASSWORD dari .env.
+        if (! empty($tenant['username'])) {
+            Config::set('database.connections.tenant.username', $tenant['username']);
+        }
+        if (! empty($tenant['password'])) {
+            Config::set('database.connections.tenant.password', $tenant['password']);
+        }
+
         DB::purge('tenant');
         DB::setDefaultConnection('tenant');
 
