@@ -6,6 +6,10 @@
     <div class="card">
         <div class="card-header">
             <h3 class="card-title">Detail Komisi {{ $petugas }} dari tanggal {{ $tglAwal }} s/d {{ $tglAkhir }}</h3>
+            <a class="btn btn-sm btn-outline-secondary float-end" target="_blank"
+                href="{{ route('inventory.lapkomisi.detail.cetak', ['id' => request('id'), 'tgl_awal' => $tglAwal, 'tgl_akhir' => $tglAkhir]) }}">
+                Cetak
+            </a>
         </div>
         <div class="card-body table-responsive">
             <table id="tabel-detail" class="table table-bordered table-striped">

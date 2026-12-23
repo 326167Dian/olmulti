@@ -53,12 +53,10 @@
                             <td class="text-end">{{ number_format($row->barang->hrgjual_barang ?? 0, 0, ',', '.') }}</td>
                             <td>
                                 <form action="{{ route('inventory.supplier.hapus-barang', $row->id_brgsup) }}"
-                                    method="POST" class="d-inline" id="delete-brgsup-{{ $row->id_brgsup }}">
+                                    method="POST" class="d-inline" onsubmit="return confirm('Hapus {{ $row->barang->nm_barang ?? 'data obat ini' }}? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-brgsup-{{ $row->id_brgsup }}', '{{ $row->barang->nm_barang ?? 'data obat ini' }}')"
-                                        class="btn btn-danger btn-xs">Hapus</button>
+                                    <button type="submit" class="btn btn-danger btn-xs">Hapus</button>
                                 </form>
                             </td>
                         </tr>

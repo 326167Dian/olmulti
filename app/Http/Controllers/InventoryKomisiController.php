@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Admin;
+use App\Models\CompanySetting;
 use App\Models\KomisiGlobal;
 use App\Models\Product;
 use Illuminate\Http\Request;
@@ -135,6 +136,41 @@ class InventoryKomisiController extends Controller
         Product::where('komisi', '!=', 0)->update(['komisi' => 0]);
 
         return redirect()->route('inventory.komisi.index')->with('success', 'Semua komisi berhasil dihapus.');
+    }
+
+    /**
+     * "Pengaturan" Komisi Produk -- syarat Minimal Omzet (total penjualan petugas
+     * pada periode slip gaji) supaya Komisi Produk (SUM(trkasir_detail.komisi) per
+     * item, bukan Komisi Global) ikut dihitung otomatis ke Slip Gaji. Fitur baru,
+     * tidak ada di legacy manapun -- diminta apotekberlian (2026-12-08): kalau omzet
+     * petugas di bawah nilai ini, Komisi Produk (sebanyak apa pun) TIDAK dihitung/
+     * ditampilkan di Slip Gaji periode itu; Komisi Global tidak terpengaruh gerbang
+     * ini. Disimpan di company_settings (satu baris, pola yang sama dengan
+     * InventorySetheaderController::updateKehadiranLokasi()), bukan di tabel
+     * komisiglobal (itu legacy, per-bulan, khusus persentase Komisi Global).
+     * Hanya pemilik.
+     */
+    public function pengaturan()
+    {
+        abort_unless(Auth::guard('admin')->user()->isPemilik(), 403, 'Hanya pemilik yang dapat mengatur komisi.');
+
+        return view('inventory.komisi.pengaturan', [
+            'judul' => 'Inventory',
+            'omzetMinimal' => CompanySetting::first()->omzet_minimal_komisi ?? 0,
+        ]);
+    }
+
+    public function pengaturanUpdate(Request $request)
+    {
+        abort_unless(Auth::guard('admin')->user()->isPemilik(), 403);
+
+        $validated = $request->validate([
+            'omzet_minimal_komisi' => 'required|numeric|min:0',
+        ]);
+
+        CompanySetting::firstOrCreate([], ['nama_perusahaan' => ''])->update($validated);
+
+        return redirect()->route('inventory.komisi.pengaturan')->with('success', 'Pengaturan Minimal Omzet berhasil disimpan.');
     }
 
     /**

@@ -101,12 +101,10 @@
                                     <a href="{{ route('inventory.ujian.soal.edit', $soal->id) }}"
                                         class="btn btn-warning btn-xs">Edit</a>
                                     <form action="{{ route('inventory.ujian.soal.destroy', $soal->id) }}" method="POST"
-                                        class="d-inline" id="delete-soal-{{ $soal->id }}">
+                                        class="d-inline" onsubmit="return confirm('Hapus soal ini? Data yang dihapus tidak dapat dikembalikan.')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="button"
-                                            onclick="confirmDelete('delete-soal-{{ $soal->id }}', 'soal ini')"
-                                            class="btn btn-danger btn-xs">Hapus</button>
+                                        <button type="submit" class="btn btn-danger btn-xs">Hapus</button>
                                     </form>
                                 </td>
                             </tr>

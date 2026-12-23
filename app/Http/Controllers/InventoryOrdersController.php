@@ -131,9 +131,33 @@ class InventoryOrdersController extends Controller
         // di form ini tidak perlu dipakai lagi kalau supplier sudah dipilih di sana.
         $idSupplier = $request->query('id_supplier');
 
+        // Draft hasil SPLIT multi-supplier (lihat InventoryStokKritisController::
+        // splitToOrders()) -- kode-nya dikirim eksplisit lewat ?kd_trbmasuk= dari
+        // halaman "Hasil Split Pesanan", BUKAN lewat resolveOpenKode() (yang hanya
+        // mengenal 1 draft "ON" per admin). Kepemilikan tetap dicek lewat baris
+        // kdbm (status 'SPL' di sini, lihat catatan class StokKritis) supaya admin
+        // tidak bisa menebak-nebak kode draft milik admin lain.
+        $kdTrbmasuk = $request->query('kd_trbmasuk');
+        if ($kdTrbmasuk) {
+            $milikSendiri = Kdbm::where('id_admin', $admin->id_admin)
+                ->where('id_resto', 'pesan')
+                ->where('kd_trbmasuk', $kdTrbmasuk)
+                ->exists();
+            abort_unless($milikSendiri, 403, 'Draft pesanan ini bukan milik Anda.');
+
+            $sudahFinal = SupplierOrder::where('kd_trbmasuk', $kdTrbmasuk)->first();
+            if ($sudahFinal) {
+                return redirect()->route('inventory.orders.edit', $sudahFinal->id_trbmasuk);
+            }
+
+            $kode = $kdTrbmasuk;
+        } else {
+            $kode = $this->resolveOpenKode($admin->id_admin);
+        }
+
         return view('inventory.orders.form', array_merge($this->sharedFormData(), [
             'order' => null,
-            'kdTransaksi' => $this->resolveOpenKode($admin->id_admin),
+            'kdTransaksi' => $kode,
             'petugas' => $admin->nama_lengkap,
             'prefillSupplier' => $idSupplier ? Supplier::find($idSupplier) : null,
         ]));

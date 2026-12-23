@@ -96,6 +96,15 @@
                         <input type="text" class="form-control" id="hrgsat_dtrbmasuk">
                     </div>
                     <div class="form-group">
+                        <label>Diskon Produk (pilih salah satu: % atau Nominal)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">%</span>
+                            <input type="number" step="any" class="form-control" id="diskon" value="0" min="0" max="100">
+                            <span class="input-group-text">Rp</span>
+                            <input type="number" step="any" class="form-control" id="diskon_nominal" value="0" min="0">
+                        </div>
+                    </div>
+                    <div class="form-group">
                         <label>Harga Jual Umum</label>
                         <input type="text" class="form-control" id="hrgjual_dtrbmasuk">
                     </div>
@@ -300,8 +309,44 @@
     document.getElementById('btnEnterNama').addEventListener('click', function() {
         resolveItemByName(document.getElementById('nmbrg_dtrbmasuk').value);
     });
+
+    // --- Navigasi keyboard (atas/bawah/Enter/Esc) di panel saran Nama Barang, sama
+    // seperti trkasir/create.blade.php -- supaya memilih item tidak harus pakai mouse.
+    var panelSelectedIndex = -1;
+    function panelItems() { return document.getElementById('panelNamaBarang').querySelectorAll('.list-group-item'); }
+    function panelVisible() {
+        var panel = document.getElementById('panelNamaBarang');
+        return panel.style.display !== 'none' && panelItems().length > 0;
+    }
+    function panelSetActive(index) {
+        var items = panelItems();
+        panelSelectedIndex = index;
+        items.forEach(function(it, idx) { it.classList.toggle('active', idx === panelSelectedIndex); });
+        if (items[panelSelectedIndex]) items[panelSelectedIndex].scrollIntoView({ block: 'nearest' });
+    }
+
     document.getElementById('nmbrg_dtrbmasuk').addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') { e.preventDefault(); resolveItemByName(this.value); }
+        if (panelVisible() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            var items = panelItems();
+            var next = e.key === 'ArrowDown' ? panelSelectedIndex + 1 : panelSelectedIndex - 1;
+            panelSetActive(Math.max(0, Math.min(next, items.length - 1)));
+            return;
+        }
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            var items = panelItems();
+            if (panelVisible() && panelSelectedIndex >= 0 && items[panelSelectedIndex]) {
+                items[panelSelectedIndex].click();
+            } else {
+                resolveItemByName(this.value);
+            }
+            return;
+        }
+        if (e.key === 'Escape' && panelVisible()) {
+            document.getElementById('panelNamaBarang').style.display = 'none';
+            panelSelectedIndex = -1;
+        }
     });
 
     // --- Typeahead nama barang ---
@@ -311,6 +356,7 @@
         var panel = document.getElementById('panelNamaBarang');
         var keyword = input.value.trim();
         clearTimeout(searchDelay);
+        panelSelectedIndex = -1;
         if (keyword.length < 2) { panel.style.display = 'none'; return; }
         searchDelay = setTimeout(function() {
             var form = new FormData();
@@ -323,15 +369,18 @@
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
                     panel.innerHTML = '';
+                    panelSelectedIndex = -1;
                     if (!data || data.length === 0) { panel.style.display = 'none'; return; }
-                    data.forEach(function(item) {
+                    data.forEach(function(item, idx) {
                         var div = document.createElement('div');
                         div.className = 'list-group-item list-group-item-action';
                         div.style.cursor = 'pointer';
                         div.textContent = item.nm_barang + ' (Stok: ' + item.stok_barang + ' ' + item.sat_barang + ')';
+                        div.addEventListener('mouseenter', function() { panelSetActive(idx); });
                         div.addEventListener('click', function() {
                             document.getElementById('nmbrg_dtrbmasuk').value = item.nm_barang;
                             panel.style.display = 'none';
+                            panelSelectedIndex = -1;
                             resolveItemById(item.id_barang);
                         });
                         panel.appendChild(div);
@@ -343,6 +392,7 @@
     document.addEventListener('click', function(e) {
         if (!e.target.closest('#nmbrg_dtrbmasuk') && !e.target.closest('#panelNamaBarang')) {
             document.getElementById('panelNamaBarang').style.display = 'none';
+            panelSelectedIndex = -1;
         }
     });
 
@@ -353,10 +403,14 @@
         var harga = document.getElementById('hrgsat_dtrbmasuk').value;
         var noBatch = document.getElementById('no_batch').value;
 
+        var diskonPersen = parseFloat(document.getElementById('diskon').value) || 0;
+        var diskonNominal = parseFloat(document.getElementById('diskon_nominal').value) || 0;
+
         if (nmbrg === '') { alert('Belum ada Item terpilih'); return; }
         if (qty === '') { alert('Qty tidak boleh kosong'); return; }
         if (harga === '') { alert('Harga tidak boleh kosong'); return; }
         if (noBatch === '') { alert('No. Batch tidak boleh kosong'); return; }
+        if (diskonPersen > 0 && diskonNominal > 0) { alert('Diskon Produk: pilih salah satu, % atau Nominal, tidak keduanya'); return; }
 
         var form = new FormData();
         form.append('kd_trbmasuk', document.getElementById('kd_trbmasuk').value);
@@ -366,6 +420,8 @@
         form.append('qty_dtrbmasuk', qty);
         form.append('sat_dtrbmasuk', document.getElementById('sat_dtrbmasuk').value);
         form.append('hrgsat_dtrbmasuk', harga);
+        form.append('diskon', document.getElementById('diskon').value || '0');
+        form.append('diskon_nominal', document.getElementById('diskon_nominal').value || '0');
         form.append('hrgjual_dtrbmasuk', document.getElementById('hrgjual_dtrbmasuk').value || '0');
         form.append('hrgjual_dtrbmasuk_resep', document.getElementById('hrgjual_dtrbmasuk_resep').value || '0');
         form.append('hrgjual_dtrbmasuk_nakes', document.getElementById('hrgjual_dtrbmasuk_nakes').value || '0');
@@ -388,6 +444,8 @@
                 ['id_barang', 'kd_barang', 'nmbrg_dtrbmasuk', 'qty_dtrbmasuk', 'sat_dtrbmasuk', 'no_batch',
                     'hrgsat_dtrbmasuk', 'hrgjual_dtrbmasuk', 'hrgjual_dtrbmasuk_resep', 'hrgjual_dtrbmasuk_nakes'
                 ].forEach(function(id) { document.getElementById(id).value = ''; });
+                document.getElementById('diskon').value = '0';
+                document.getElementById('diskon_nominal').value = '0';
                 loadTabelDetail();
             });
     }

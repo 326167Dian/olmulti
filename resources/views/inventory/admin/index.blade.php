@@ -50,12 +50,10 @@
                                         </a>
                                         @if ($row->id_admin != 1)
                                             <form action="{{ route('inventory.admin.destroy', $row->id_admin) }}"
-                                                method="POST" class="d-inline" id="delete-form-{{ $row->id_admin }}">
+                                                method="POST" class="d-inline" onsubmit="return confirm('Hapus operator {{ $row->username }}? Data yang dihapus tidak dapat dikembalikan.')">
                                                 @csrf
                                                 @method('DELETE')
-                                                <button type="button"
-                                                    onclick="confirmDelete('delete-form-{{ $row->id_admin }}', '{{ $row->username }}')"
-                                                    class="btn btn-danger btn-sm w-100">
+                                                <button type="submit" class="btn btn-danger btn-sm w-100">
                                                     <i class="fa fa-trash"></i> Hapus
                                                 </button>
                                             </form>

@@ -85,6 +85,13 @@ Route::get('/', function () {
     return redirect(\App\Models\Fitur::isEcommerceAktif() ? route('home-page') : '/inventory');
 });
 
+// Auto SEO -- sitemap, robots.txt & file kunci IndexNow. Selalu aktif.
+Route::get('sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap'])->name('seo.sitemap');
+Route::get('robots.txt', [\App\Http\Controllers\SeoController::class, 'robots'])->name('seo.robots');
+Route::get('{key}.txt', [\App\Http\Controllers\SeoController::class, 'indexNowKey'])
+    ->where('key', '[a-f0-9]{32}')
+    ->name('seo.indexnow-key');
+
 // Login admin/staf (username & password) -- selalu bisa diakses walau fitur
 // e-commerce nonaktif, supaya admin tetap bisa masuk ke /inventory.
 Route::get('/staf', [LoginController::class, 'adminLoginForm'])->name('admin.login.form')->middleware('prevent.back.history');
@@ -309,10 +316,20 @@ Route::prefix('/backend')->middleware(['auth:admin', 'ecommerce.active'])->group
 
     // Lokasi antar (wilayah pengantaran & biayanya)
     Route::resource('lokasi-antar', LokasiAntarController::class)->except(['show']);
+
+    // Setting > SEO -- override manual per halaman (lihat catatan di SeoMetaController)
+    Route::get('/seo-meta', [\App\Http\Controllers\SeoMetaController::class, 'index'])->name('seo-meta.index');
+    Route::get('/seo-meta/{type}/{id}/edit', [\App\Http\Controllers\SeoMetaController::class, 'edit'])->name('seo-meta.edit');
+    Route::put('/seo-meta/{type}/{id}', [\App\Http\Controllers\SeoMetaController::class, 'update'])->name('seo-meta.update');
+    Route::delete('/seo-meta/{type}/{id}', [\App\Http\Controllers\SeoMetaController::class, 'destroy'])->name('seo-meta.destroy');
 });
 
 // Sistem Inventory (adaptasi Laravel dari public/apotekberlian, database yang sama)
-Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('inventory.')->group(function () {
+Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.lock'])->name('inventory.')->group(function () {
+    // Bantuan > Tutorial Inventory (halaman & gambar hanya untuk admin yang sudah login)
+    Route::get('/tutorial', [\App\Http\Controllers\InventoryTutorialController::class, 'index'])->name('tutorial.index');
+    Route::get('/tutorial/img/{file}', [\App\Http\Controllers\InventoryTutorialController::class, 'image'])->where('file', '[A-Za-z0-9_-]+\.jpg')->name('tutorial.img');
+
     Route::get('/', [InventoryController::class, 'index'])->name('index');
     Route::get('/sales-chart-data', [InventoryController::class, 'salesChartData'])->name('sales-chart-data');
 
@@ -355,6 +372,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
         Route::get('/{pelanggan}/edit', [InventoryPelangganController::class, 'edit'])->name('edit');
         Route::put('/{pelanggan}', [InventoryPelangganController::class, 'update'])->name('update');
         Route::delete('/{pelanggan}', [InventoryPelangganController::class, 'destroy'])->name('destroy');
+        Route::get('/{pelanggan}/pembelian', [InventoryPelangganController::class, 'pembelian'])->name('pembelian');
     });
 
     Route::prefix('supplier')->middleware('inventory.module:msupplier')->name('supplier.')->group(function () {
@@ -423,6 +441,8 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
         Route::get('/', [InventoryKomisiController::class, 'index'])->name('index');
         Route::get('/massal', [InventoryKomisiController::class, 'massal'])->name('massal');
         Route::post('/massal', [InventoryKomisiController::class, 'massalUpdate'])->name('massal-update');
+        Route::get('/pengaturan', [InventoryKomisiController::class, 'pengaturan'])->name('pengaturan');
+        Route::put('/pengaturan', [InventoryKomisiController::class, 'pengaturanUpdate'])->name('pengaturan-update');
         Route::get('/global', [InventoryKomisiController::class, 'global'])->name('global');
         Route::post('/global', [InventoryKomisiController::class, 'globalStore'])->name('global-store');
         Route::get('/history', [InventoryKomisiController::class, 'history'])->name('history');
@@ -457,6 +477,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
         Route::get('/estimasi/excel', [InventoryStokKritisController::class, 'estimasiExcel'])->name('estimasi.excel');
         Route::get('/overstok', [InventoryStokKritisController::class, 'overstok'])->name('overstok');
         Route::post('/add-to-order', [InventoryStokKritisController::class, 'addToOrder'])->name('add-to-order');
+        Route::post('/split-to-orders', [InventoryStokKritisController::class, 'splitToOrders'])->name('split-to-orders');
     });
 
     Route::prefix('stokopname')->middleware('inventory.module:stokopname')->name('stokopname.')->group(function () {
@@ -806,6 +827,8 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
         Route::get('/create', [InventoryTrkasirController::class, 'create'])->name('create');
         Route::post('/', [InventoryTrkasirController::class, 'store'])->name('store');
         Route::post('/sinkronisasi-stok', [InventoryTrkasirController::class, 'sinkronisasiStok'])->name('sinkronisasi-stok');
+        Route::get('/sinkronisasi-stok/riwayat', [InventoryTrkasirController::class, 'sinkronisasiStokRiwayat'])->name('sinkronisasi-stok.riwayat');
+        Route::get('/log-stok', [InventoryTrkasirController::class, 'logStokMovement'])->name('log-stok');
 
         // QRIS Otomatis (GDC Pay lewat hub mysifacenter.my.id) -- lihat HubQrisService.
         // Murni gerbang sebelum store() yang sudah ada; store() sendiri tidak diubah.
@@ -844,6 +867,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
     Route::prefix('penjualansebelum')->middleware('inventory.module:penjualansebelum')->name('penjualansebelum.')->group(function () {
         Route::get('/', [InventoryPenjualansebelumController::class, 'index'])->name('index');
         Route::get('/data', [InventoryPenjualansebelumController::class, 'data'])->name('data');
+        Route::put('/{trkasir}/follow-up', [InventoryPenjualansebelumController::class, 'updateFollowUp'])->name('follow-up');
 
         Route::get('/{trkasir}/struk', [InventoryTrkasirController::class, 'struk'])->name('struk');
         Route::get('/{trkasir}/kwitansi', [InventoryTrkasirController::class, 'kwitansi'])->name('kwitansi');
@@ -937,6 +961,13 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
         Route::post('/sinkron-plus', [InventoryLapstokopnameController::class, 'sinkronPlus'])->name('sinkron-plus');
     });
 
+    // Laporan > Laporan Dekat Expired (flag BARU lapbatch -- legacy tidak menggerbang
+    // halaman ini per-admin sama sekali, lihat catatan kelas InventoryLapbatchController).
+    Route::prefix('lapbatch')->middleware('inventory.module:lapbatch')->name('lapbatch.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\InventoryLapbatchController::class, 'index'])->name('index');
+        Route::post('/tampil', [\App\Http\Controllers\InventoryLapbatchController::class, 'tampil'])->name('tampil');
+    });
+
     // Laporan > Komisi Pegawai & Evaluasi Pegawai -- TIDAK digerbang lewat
     // middleware inventory.module:x standar (tidak ada 1 kolom flag yang cocok
     // untuk keduanya, lihat catatan kelas masing-masing controller); setiap
@@ -946,6 +977,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
         Route::get('/', [InventoryLapkomisiController::class, 'index'])->name('index');
         Route::get('/tampil', [InventoryLapkomisiController::class, 'tampil'])->name('tampil');
         Route::get('/detail', [InventoryLapkomisiController::class, 'detail'])->name('detail');
+        Route::get('/detail/cetak', [InventoryLapkomisiController::class, 'detailCetak'])->name('detail.cetak');
     });
 
     Route::prefix('evaluasi')->name('evaluasi.')->group(function () {
@@ -974,6 +1006,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active'])->name('in
         Route::post('/', [InventoryGajiDetailController::class, 'store'])->name('store');
         Route::get('/jumlah-hari-otomatis', [InventoryGajiDetailController::class, 'jumlahHariOtomatis'])->name('jumlah-hari-otomatis');
         Route::get('/rincian-kehadiran', [InventoryGajiDetailController::class, 'rincianKehadiran'])->name('rincian-kehadiran');
+        Route::get('/rincian-kehadiran/cetak', [InventoryGajiDetailController::class, 'rincianKehadiranCetak'])->name('rincian-kehadiran.cetak');
         Route::get('/{gajiDetail}/edit', [InventoryGajiDetailController::class, 'edit'])->name('edit');
         Route::put('/{gajiDetail}', [InventoryGajiDetailController::class, 'update'])->name('update');
         Route::delete('/{gajiDetail}', [InventoryGajiDetailController::class, 'destroy'])->name('destroy');

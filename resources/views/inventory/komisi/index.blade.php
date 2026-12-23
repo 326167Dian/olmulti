@@ -12,12 +12,13 @@
                 <div class="mb-3 d-flex flex-wrap gap-1">
                     <a class="btn btn-sm btn-success" href="{{ route('inventory.komisi.massal') }}">Atur Komisi</a>
                     <a class="btn btn-sm btn-primary" href="{{ route('inventory.komisi.global') }}">Komisi Global</a>
-                    <form action="{{ route('inventory.komisi.destroy-all') }}" method="POST" id="hapus-semua-komisi">
+                    <form action="{{ route('inventory.komisi.destroy-all') }}" method="POST"
+                        onsubmit="return confirm('Hapus SEMUA komisi item? Data yang dihapus tidak dapat dikembalikan.')">
                         @csrf
                         @method('DELETE')
-                        <button type="button" class="btn btn-sm btn-warning"
-                            onclick="confirmDelete('hapus-semua-komisi', 'SEMUA komisi item')">Hapus Semua Komisi</button>
+                        <button type="submit" class="btn btn-sm btn-warning">Hapus Semua Komisi</button>
                     </form>
+                    <a class="btn btn-sm btn-secondary" href="{{ route('inventory.komisi.pengaturan') }}">Pengaturan</a>
                 </div>
             @endif
 
@@ -53,12 +54,10 @@
                                     <a href="{{ route('inventory.komisi.edit', $row->id_barang) }}" title="EDIT"
                                         class="btn btn-warning btn-xs">Edit</a>
                                     <form action="{{ route('inventory.komisi.destroy', $row->id_barang) }}" method="POST"
-                                        class="d-inline" id="delete-komisi-{{ $row->id_barang }}">
+                                        class="d-inline" onsubmit="return confirm('Hapus komisi {{ $row->nm_barang }}? Data yang dihapus tidak dapat dikembalikan.')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="button"
-                                            onclick="confirmDelete('delete-komisi-{{ $row->id_barang }}', 'komisi {{ $row->nm_barang }}')"
-                                            class="btn btn-danger btn-xs">Hapus</button>
+                                        <button type="submit" class="btn btn-danger btn-xs">Hapus</button>
                                     </form>
                                 </td>
                             @endif

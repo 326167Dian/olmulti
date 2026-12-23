@@ -16,6 +16,8 @@ use App\Models\PoinPelanggan;
 use App\Models\Product;
 use App\Models\QrisPayment;
 use App\Models\Setheader;
+use App\Models\SinkronisasiStokLog;
+use App\Models\StokMovementLog;
 use App\Models\Trkasir;
 use App\Models\TrkasirDetail;
 use App\Models\TrkasirDetailHist;
@@ -24,6 +26,7 @@ use App\Models\TrkasirRestore;
 use App\Models\WaktuKerja;
 use App\Services\HubQrisService;
 use App\Support\Pdf\RPdf;
+use App\Support\StokLogContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -130,52 +133,188 @@ class InventoryTrkasirController extends Controller
      * trkasir.php legacy, dipakai kasir sebelum tutup shift untuk memperbaiki
      * "baris yatim" -- stok_barang yang driftnya dari total transaksi asli
      * karena sebab lain, mis. edit/hapus transaksi, race condition, dll).
-     * Hitung ulang stok_barang = SUM(qty_dtrbmasuk) - SUM(qty_dtrkasir) per
-     * kd_barang, lalu timpa HANYA baris yang nilainya beda -- sama persis
-     * dengan query legacy, cuma lewat Eloquent/DB::update() bukan PDO.
+     * Hitung ulang stok_barang dari ledger `batch` (SUM masuk - SUM keluar per
+     * kd_barang), lalu timpa HANYA baris yang nilainya beda.
+     *
+     * Ditambahkan 2026-11-24 (permintaan user, pasca insiden stok Panadol 500 mg
+     * 10 Kaplet berubah ke 0 tanpa jejak di mana pun SEBELUM tombol ini pernah
+     * dipakai sama sekali): setiap baris yang nilainya benar-benar berubah direkam
+     * ke `sinkronisasi_stok_logs` (stok sebelum/sesudah per barang, dikelompokkan
+     * per klik lewat `kode_sinkron`) SEBELUM UPDATE dijalankan, dalam transaction
+     * yang sama -- supaya klik SINKRONISASI berikutnya (atau yang sudah terlanjur
+     * jadi kebiasaan rutin "sebelum tutup shift") selalu punya jejak barang apa
+     * saja yang kena & nilai lama/barunya, bukan cuma angka ringkasan "N barang
+     * diperbarui" yang sebelumnya tidak bisa ditelusuri lagi begitu halaman
+     * di-refresh.
+     *
+     * Diubah 2026-12-03 (investigasi insiden CDR Effervescent 10 Tablet, stok
+     * 0 -> sempat disinkron jadi 1 padahal seharusnya 2): formula awal menghitung
+     * stok dari SUM(trbmasuk_detail) - SUM(trkasir_detail), TAPI 383 baris masuk
+     * & 696 baris keluar di ledger `batch` (383+696 baris, periode 2026-05-11 s/d
+     * 2026-08-27 -- masa transisi sebelum trbmasuk_detail/trkasir_detail dipakai
+     * konsisten) sama sekali tidak punya baris trbmasuk/trkasir pasangannya,
+     * sehingga formula itu "mengoreksi" 476 barang ke nilai yang TETAP SALAH,
+     * cuma beda cara salahnya. Ledger `batch` sendiri SELALU dijaga sinkron satu
+     * baris satu transaksi real (Batch::create() di detailStore/store/trbmasuk,
+     * dihapus presisi per baris di reverseDetailRow() saat hapus/undo) -- jadi
+     * SUM(batch) per kd_barang adalah sumber kebenaran yang lebih lengkap &
+     * lebih dekat ke definisi stok_barang yang sebenarnya dibanding
+     * trbmasuk_detail/trkasir_detail (yang cuma audit trail tambahan, bukan
+     * ledger operasional).
      */
     public function sinkronisasiStok()
     {
-        // WHERE kd_barang REGEXP "^[0-9]+$": barang.kd_barang bertipe bigint, tapi
-        // trbmasuk_detail/trkasir_detail.kd_barang bertipe varchar -- data lama yang
-        // kd_barang-nya kosong/bukan angka bikin MySQL gagal meng-cast ke angka saat
-        // JOIN (error 1292 Truncated incorrect DECIMAL value) dan membatalkan SELURUH
-        // UPDATE. Baris semacam itu dikecualikan di sini saja (bukan dihapus).
-        $affected = DB::update("
-            UPDATE barang b
-            LEFT JOIN (
-                SELECT kd_barang, SUM(qty_dtrbmasuk) AS totalbeli
-                FROM trbmasuk_detail
-                WHERE kd_barang REGEXP '^[0-9]+$'
-                GROUP BY kd_barang
-            ) beli ON beli.kd_barang = b.kd_barang
-            LEFT JOIN (
-                SELECT kd_barang, SUM(qty_dtrkasir) AS totaljual
-                FROM trkasir_detail
-                WHERE kd_barang REGEXP '^[0-9]+$'
-                GROUP BY kd_barang
-            ) jual ON jual.kd_barang = b.kd_barang
-            SET b.stok_barang = (COALESCE(beli.totalbeli, 0) - COALESCE(jual.totaljual, 0))
-            WHERE b.stok_barang <> (COALESCE(beli.totalbeli, 0) - COALESCE(jual.totaljual, 0))
-        ");
+        $kodeSinkron = 'SINKRON-' . now()->format('dmyHis');
+        $idAdmin = Auth::guard('admin')->id();
 
-        return back()->with('success', "Sinkronisasi stok selesai, {$affected} barang diperbarui.");
+        $affected = DB::transaction(function () use ($kodeSinkron, $idAdmin) {
+            // WHERE kd_barang REGEXP "^[0-9]+$": barang.kd_barang bertipe bigint,
+            // tapi batch.kd_barang bertipe varchar -- data lama yang kd_barang-nya
+            // kosong/bukan angka bikin MySQL gagal meng-cast ke angka saat JOIN
+            // (error 1292 Truncated incorrect DECIMAL value) dan membatalkan
+            // SELURUH UPDATE. Baris semacam itu dikecualikan di sini saja (bukan
+            // dihapus).
+            //
+            // $join TIDAK diawali "FROM barang b": MySQL/MariaDB tidak punya sintaks
+            // "UPDATE t FROM t JOIN ..." (itu sintaks SQL Server) -- multi-table UPDATE
+            // di MySQL langsung "UPDATE t JOIN ... SET ...", tanpa FROM. "FROM barang b"
+            // ditambahkan terpisah HANYA di query SELECT di bawah.
+            // Diubah 2026-12-14: tombol SINKRONISASI kini memakai rumus yang dipahami
+            // pengguna -- stok = SUM(trbmasuk_detail.qty) - SUM(trkasir_detail.qty) -- bukan
+            // lagi ledger `batch`. Ledger batch data migrasi lama tidak lengkap sehingga
+            // klik 13-12-2026 menaikkan stok 743 barang (lihat koreksi KOREKSI-141226).
+            // `batch` tetap dipakai untuk no_batch/exp_date (FEFO), bukan jumlah stok.
+            $join = "
+                LEFT JOIN (
+                    -- Stok = total barang masuk - total barang keluar (diubah 2026-12-14).
+                    SELECT CAST(kd_barang AS UNSIGNED) AS kdn, SUM(q) AS nettrx
+                    FROM (
+                        SELECT kd_barang, qty_dtrbmasuk AS q FROM trbmasuk_detail WHERE kd_barang REGEXP '^[0-9]+$'
+                        UNION ALL
+                        SELECT kd_barang, -qty_dtrkasir AS q FROM trkasir_detail WHERE kd_barang REGEXP '^[0-9]+$'
+                    ) x
+                    GROUP BY CAST(kd_barang AS UNSIGNED)
+                ) bt ON bt.kdn = b.kd_barang
+            ";
+            $stokBaru = 'COALESCE(bt.nettrx, 0)';
+
+            $berubah = DB::select("
+                SELECT b.id_barang, b.kd_barang, b.nm_barang,
+                       b.stok_barang AS stok_sebelum, {$stokBaru} AS stok_sesudah
+                FROM barang b
+                {$join}
+                WHERE b.stok_barang <> {$stokBaru}
+            ");
+
+            if (empty($berubah)) {
+                return 0;
+            }
+
+            $waktu = now();
+            SinkronisasiStokLog::insert(array_map(fn ($row) => [
+                'kode_sinkron' => $kodeSinkron,
+                'id_barang' => $row->id_barang,
+                'kd_barang' => $row->kd_barang,
+                'nm_barang' => $row->nm_barang,
+                'stok_sebelum' => $row->stok_sebelum,
+                'stok_sesudah' => $row->stok_sesudah,
+                'selisih' => $row->stok_sesudah - $row->stok_sebelum,
+                'id_admin' => $idAdmin,
+                'waktu' => $waktu,
+            ], $berubah));
+
+            StokLogContext::run('sinkronisasi_tombol', $kodeSinkron, fn () => DB::update("
+                UPDATE barang b
+                {$join}
+                SET b.stok_barang = {$stokBaru}
+                WHERE b.stok_barang <> {$stokBaru}
+            "));
+
+            return count($berubah);
+        });
+
+        if ($affected === 0) {
+            return back()->with('info', 'Sinkronisasi stok selesai, tidak ada barang yang berubah.');
+        }
+
+        return back()->with('success', "Sinkronisasi stok selesai, {$affected} barang diperbarui. Lihat detailnya di Riwayat Sinkronisasi (kode {$kodeSinkron}).");
+    }
+
+    /**
+     * Daftar riwayat eksekusi tombol SINKRONISASI, dikelompokkan per klik
+     * (kode_sinkron) supaya barang apa saja yang berubah pada satu klik tertentu
+     * bisa ditelusuri -- lihat catatan di sinkronisasiStok(). Dibatasi 1000 baris
+     * terakhir (bukan dipaginasi) supaya halaman ini tidak lambat begitu riwayatnya
+     * menumpuk, cukup untuk investigasi jangka pendek; tidak ada kebutuhan arsip
+     * jangka panjang untuk fitur diagnostik ini.
+     */
+    public function sinkronisasiStokRiwayat()
+    {
+        $logs = SinkronisasiStokLog::orderByDesc('waktu')->orderByDesc('id')->limit(1000)->get();
+
+        return view('inventory.trkasir.sinkronisasi-riwayat', [
+            'judul' => 'Inventory',
+            'grouped' => $logs->groupBy('kode_sinkron'),
+            'adminNames' => Admin::pluck('nama_lengkap', 'id_admin'),
+        ]);
+    }
+
+    /**
+     * Log SEMUA perubahan `barang.stok_barang`, apa pun sumbernya -- dibaca dari
+     * `stok_movement_log`, tabel yang diisi trigger DB `trg_barang_stok_log`
+     * (lihat migration create_stok_movement_log_table & App\Support\StokLogContext).
+     * Beda dari sinkronisasiStokRiwayat() di atas (yang HANYA mencatat klik tombol
+     * SINKRONISASI): halaman ini mencakup SETIAP mutasi stok dari modul manapun
+     * (kasir, barang masuk, stok opname, sinkronisasi) DAN perubahan yang sama
+     * sekali tidak lewat aplikasi ini (lewat SQL langsung/phpMyAdmin) -- baris
+     * semacam itu otomatis berlabel modul_sumber='TANPA_SUMBER_LANGSUNG_DB'.
+     * Dibuat 2026-12-03 (investigasi insiden CDR Effervescent 10 Tablet & Panadol
+     * 500 mg 10 Kaplet), pemilik-only karena bisa menyingkap riwayat sensitif
+     * (dugaan perubahan manual di luar aplikasi oleh pihak yang pernah punya akses).
+     */
+    public function logStokMovement(Request $request)
+    {
+        $admin = Auth::guard('admin')->user();
+        abort_unless($admin->isPemilik(), 403);
+
+        $cari = trim((string) $request->query('cari', ''));
+        $modulSumber = trim((string) $request->query('modul_sumber', ''));
+
+        $query = StokMovementLog::query()
+            ->when($cari !== '', fn ($q) => $q->where(fn ($q2) => $q2
+                ->where('kd_barang', 'like', "%{$cari}%")
+                ->orWhere('nm_barang', 'like', "%{$cari}%")
+                ->orWhere('kd_transaksi', 'like', "%{$cari}%")))
+            ->when($modulSumber !== '', fn ($q) => $q->where('modul_sumber', $modulSumber))
+            ->orderByDesc('waktu')
+            ->orderByDesc('id');
+
+        return view('inventory.trkasir.log-stok-movement', [
+            'judul' => 'Inventory',
+            'logs' => $query->paginate(50)->withQueryString(),
+            'cari' => $cari,
+            'modulSumber' => $modulSumber,
+            'daftarModul' => StokMovementLog::query()->select('modul_sumber')->distinct()->orderBy('modul_sumber')->pluck('modul_sumber'),
+            'adminNames' => Admin::pluck('nama_lengkap', 'id_admin'),
+        ]);
     }
 
     /**
      * "Total Komisi Transaksi ... Saat Ini" -- marquee pertama di trkasir.php legacy,
      * hanya muncul kalau ada baris `komisiglobal` yang aktif (status='ON', pengaturan
-     * persentase komisi global, TERPISAH dari `admin.komisi`/`barang.komisi`). Dihitung
-     * dari SEMUA transaksi bulan berjalan milik admin yang login (dicocokkan lewat
-     * `trkasir.petugas` = nama, sama seperti legacy -- BUKAN `idadmin`, ini genap
-     * mengikuti query aslinya apa adanya) dikali persentase global. Tidak digerbang
-     * role/flag apapun di legacy (pemilik pun bisa melihatnya) -- diikuti sama persis.
-     * `komisiglobal` di database produksi saat ini 0 baris aktif, jadi marquee ini belum
-     * pernah tampil ke siapapun, tapi mekanismenya tetap disiapkan untuk saat diaktifkan.
+     * persentase komisi global, TERPISAH dari `barang.komisi`). Dihitung dari SEMUA
+     * transaksi bulan berjalan milik admin yang login (dicocokkan lewat `trkasir.petugas`
+     * = nama, sama seperti legacy -- BUKAN `idadmin`, ini genap mengikuti query aslinya
+     * apa adanya) dikali persentase global.
+     * Digerbang tambahan oleh `admin.komisi='Y'` (beda dari legacy yang tidak menggerbang
+     * sama sekali): begitu `komisiglobal` production diaktifkan, admin dengan
+     * `komisi='N'` (mis. Team IT) ikut melihat teks ini walau tidak berhak atas komisi
+     * sama sekali -- diperbaiki 2026-12-14 supaya marquee ini konsisten dengan
+     * komisiProdukMarquee() di bawah: hanya tampil untuk admin yang flag komisinya aktif.
      */
     private function komisiGlobalMarquee(?Admin $admin): ?string
     {
-        if (!$admin) {
+        if (!$admin || strtoupper((string) $admin->komisi) !== 'Y') {
             return null;
         }
 
@@ -249,7 +388,20 @@ class InventoryTrkasirController extends Controller
         $isPemilik = $admin && $admin->isPemilik();
         $tanggal = now()->toDateString();
 
-        $query = Trkasir::query()->where('tgl_trkasir', $tanggal)->orderByDesc('id_trkasir');
+        // Join carabayar & pakai CASE SQL untuk shift_label (bukan addColumn PHP)
+        // supaya nm_carabayar dan shift_label jadi kolom SQL asli yang bisa ikut
+        // di-LIKE oleh pencarian global DataTables -- addColumn murni PHP tidak
+        // pernah masuk ke query sehingga kotak Search selalu gagal mencocokkan
+        // "Cara Bayar" (Tunai/Transfer/dst) maupun "Shift" (Pagi/Siang/Malam).
+        $query = Trkasir::query()
+            ->leftJoin('carabayar', 'carabayar.id_carabayar', '=', 'trkasir.id_carabayar')
+            ->where('trkasir.tgl_trkasir', $tanggal)
+            ->orderByDesc('trkasir.id_trkasir')
+            ->select([
+                'trkasir.*',
+                'carabayar.nm_carabayar',
+                DB::raw("CASE trkasir.shift WHEN 1 THEN 'Pagi' WHEN 2 THEN 'Siang' WHEN 3 THEN 'Malam' ELSE trkasir.shift END as shift_label"),
+            ]);
 
         $totalKasir = (int) Trkasir::query()->where('tgl_trkasir', $tanggal)->sum('ttl_trkasir');
 
@@ -277,8 +429,22 @@ class InventoryTrkasirController extends Controller
             ->addIndexColumn()
             ->editColumn('tgl_trkasir', fn ($row) => $row->tgl_trkasir?->format('Y-m-d'))
             ->editColumn('ttl_trkasir', fn ($row) => number_format($row->ttl_trkasir, 0, ',', '.'))
-            ->addColumn('shift_label', fn ($row) => ['1' => 'Pagi', '2' => 'Siang', '3' => 'Malam'][(string) $row->shift] ?? $row->shift)
-            ->addColumn('nm_carabayar', fn ($row) => optional(CaraBayar::find($row->id_carabayar))->nm_carabayar)
+            // filterColumn eksplisit -- shift_label & nm_carabayar bukan kolom fisik
+            // tabel trkasir (shift_label hasil CASE, nm_carabayar dari join carabayar),
+            // heuristik auto-prefix bawaan Yajra (QueryDataTable::addTablePrefix, lihat
+            // getSelectedColumns()) salah menebak alias dari ekspresi CASE mentah dan
+            // malah membubuhkan prefix `trkasir.` ke alias tsb -> error "Unknown column
+            // 'trkasir.shift_label'" saat Search dipakai. filterColumn melewati tebakan
+            // itu sama sekali dan menulis sendiri klausa WHERE yang benar.
+            ->filterColumn('shift_label', function ($query, $keyword) {
+                $query->whereRaw(
+                    "(CASE trkasir.shift WHEN 1 THEN 'Pagi' WHEN 2 THEN 'Siang' WHEN 3 THEN 'Malam' ELSE trkasir.shift END) LIKE ?",
+                    ['%' . $keyword . '%']
+                );
+            })
+            ->filterColumn('nm_carabayar', function ($query, $keyword) {
+                $query->whereRaw('carabayar.nm_carabayar LIKE ?', ['%' . $keyword . '%']);
+            })
             ->addColumn('aksi', function ($row) use ($isPemilik) {
                 // Dropdown Bootstrap, mengikuti pola InventoryOrdersController -- link
                 // biasa untuk Edit/Print/dll, dan tombol Hapus berupa native
@@ -679,6 +845,7 @@ class InventoryTrkasirController extends Controller
                 'poin_awal' => $header->poin_awal ?? 0,
                 'tambahan_poin' => $header->tambahan_poin ?? 0,
                 'redeem_poin' => $header->redeem_poin ?? 0,
+                'follow_up' => $header->follow_up ?? 'belum',
             ]);
 
             foreach ($itemRestore as $item) {
@@ -711,7 +878,7 @@ class InventoryTrkasirController extends Controller
                 // Barang keluar lagi dari rak -- sudah divalidasi cukup di atas, tapi tetap
                 // lewat UPDATE atomic bersyarat sebagai jaga-jaga race condition, sama
                 // seperti setiap pemotongan stok lain di controller ini.
-                $this->kurangiStokAtauGagal($item->id_barang, (float) $item->qty_dtrkasir);
+                $this->kurangiStokAtauGagal($item->id_barang, (float) $item->qty_dtrkasir, 'kasir_undo_restore', $item->kd_trkasir);
 
                 if ((float) ($item->komisi ?? 0) != 0) {
                     KomisiPegawai::create([
@@ -869,7 +1036,7 @@ class InventoryTrkasirController extends Controller
         $hrgJual = (float) $validated['hrgjual_dtrkasir'];
         $noBatch = trim((string) ($validated['no_batch'] ?? ''));
 
-        $this->kurangiStokAtauGagal($validated['id_barang'], $qty);
+        $this->kurangiStokAtauGagal($validated['id_barang'], $qty, 'kasir_jual', $validated['kd_trkasir'] ?? null);
 
         $alokasi = $noBatch !== ''
             ? [$this->resolveManualBatch($validated['kd_barang'], $noBatch, $qty)]
@@ -969,7 +1136,7 @@ class InventoryTrkasirController extends Controller
             $butuh = $component->qty_barang * $qtyBundle;
             $hrgDisc = $component->hrgjual_barang * (1 - ($disc / 100));
 
-            $this->kurangiStokAtauGagal($component->id_barang, $butuh);
+            $this->kurangiStokAtauGagal($component->id_barang, $butuh, 'kasir_jual_bundle', $validated['kd_trkasir'] ?? null);
 
             $barang = Product::find($component->id_barang);
             $modal = (float) ($barang->hrgsat_barang ?? 0);
@@ -1081,9 +1248,10 @@ class InventoryTrkasirController extends Controller
             $hrgttlLama = $detail->hrgttl_dtrkasir;
 
             if ($delta > 0) {
-                $this->kurangiStokAtauGagal($detail->id_barang, $delta);
+                $this->kurangiStokAtauGagal($detail->id_barang, $delta, 'kasir_ubah_qty', $detail->kd_trkasir);
             } elseif ($delta < 0) {
-                DB::table('barang')->where('id_barang', $detail->id_barang)->increment('stok_barang', abs($delta));
+                StokLogContext::run('kasir_ubah_qty', $detail->kd_trkasir, fn () => DB::table('barang')
+                    ->where('id_barang', $detail->id_barang)->increment('stok_barang', abs($delta)));
             }
 
             $hrgDisc = $detail->hrgjual_dtrkasir * (1 - ($detail->disc / 100));
@@ -1155,7 +1323,24 @@ class InventoryTrkasirController extends Controller
      */
     private function reverseDetailRow(TrkasirDetail $row, Admin $admin, ?Trkasir $trkasirUntukRestore = null): void
     {
-        DB::table('barang')->where('id_barang', $row->id_barang)->increment('stok_barang', $row->qty_dtrkasir);
+        // Dibedakan 2026-12-03 (permintaan user, investigasi insiden stok): detailDestroy()
+        // (dipanggil dengan $trkasirUntukRestore null) dipakai untuk DUA skenario yang
+        // konsekuensinya beda jauh -- hapus baris saat keranjang MASIH DRAFT (wajar, kasir
+        // mana pun boleh, pelanggan ubah qty/batal sebelum checkout) vs hapus baris dari
+        // transaksi yang SUDAH DIFINALISASI (guardTransaksiMasihDraft() membatasinya
+        // pemilik-only -- ini yang perlu diwaspadai, bukan alur jual normal). destroy()
+        // (whole transaksi, $trkasirUntukRestore terisi) SELALU transaksi yang sudah final
+        // (route-model-bound ke Trkasir yang sudah ada, pemilik-only juga) -- tidak perlu
+        // dibedakan lagi.
+        if ($trkasirUntukRestore) {
+            $modul = 'kasir_hapus_transaksi_final';
+        } else {
+            $sudahFinal = Trkasir::where('kd_trkasir', $row->kd_trkasir)->exists();
+            $modul = $sudahFinal ? 'kasir_hapus_baris_transaksi_final' : 'kasir_hapus_baris_draft';
+        }
+
+        StokLogContext::run($modul, $row->kd_trkasir, fn () => DB::table('barang')
+            ->where('id_barang', $row->id_barang)->increment('stok_barang', $row->qty_dtrkasir));
 
         TrkasirDetailHist::create([
             'kd_trkasir' => $row->kd_trkasir,
@@ -1228,6 +1413,7 @@ class InventoryTrkasirController extends Controller
                 'poin_awal' => $trkasirUntukRestore->poin_awal,
                 'tambahan_poin' => $trkasirUntukRestore->tambahan_poin,
                 'redeem_poin' => $trkasirUntukRestore->redeem_poin,
+                'follow_up' => $trkasirUntukRestore->follow_up ?? 'belum',
             ]);
         }
 
@@ -2630,9 +2816,10 @@ class InventoryTrkasirController extends Controller
         return $kode;
     }
 
-    private function kurangiStokAtauGagal(int $idBarang, float $qty): void
+    private function kurangiStokAtauGagal(int $idBarang, float $qty, string $modul = 'kasir_jual', ?string $kdTransaksi = null): void
     {
-        $affected = DB::table('barang')->where('id_barang', $idBarang)->where('stok_barang', '>=', $qty)->decrement('stok_barang', $qty);
+        $affected = StokLogContext::run($modul, $kdTransaksi, fn () => DB::table('barang')
+            ->where('id_barang', $idBarang)->where('stok_barang', '>=', $qty)->decrement('stok_barang', $qty));
         abort_if($affected === 0, 422, 'Stok barang tidak mencukupi.');
     }
 

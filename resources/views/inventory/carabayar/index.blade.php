@@ -30,12 +30,10 @@
                                     <i class="fas fa-edit"></i> Edit
                                 </a>
                                 <form action="{{ route('inventory.carabayar.destroy', $row->id_carabayar) }}"
-                                    method="POST" class="d-inline" id="delete-form-{{ $row->id_carabayar }}">
+                                    method="POST" class="d-inline" onsubmit="return confirm('Hapus cara bayar {{ $row->nm_carabayar }}? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-form-{{ $row->id_carabayar }}', '{{ $row->nm_carabayar }}')"
-                                        class="btn btn-danger btn-sm">
+                                    <button type="submit" class="btn btn-danger btn-sm">
                                         <i class="fa fa-trash"></i> Hapus
                                     </button>
                                 </form>

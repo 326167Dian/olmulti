@@ -1,321 +1,167 @@
 @extends('frontend.layouts.index')
 @section('content')
-    <!-- Alert Message -->
-    @if (!Auth::check())
-        <div class="container" style="margin-top:15px;">
-            <div class="alert alert-warning text-center" role="alert" style="font-size: 16px; font-weight: 600;">
-                <i class="fa fa-exclamation-circle"></i>
-                Silahkan Login untuk Transaksi Obat yang harus menggunakan Resep Dokter
-            </div>
-        </div>
-    @endif
-    <!-- /Alert Message -->
-    <!-- HOME -->
-    <div id="home">
-        <!-- container -->
+    @php
+        $waResep = preg_replace('/\D+/', '', $companySetting->telepon ?? '');
+        if (\Illuminate\Support\Str::startsWith($waResep, '0')) {
+            $waResep = '62' . substr($waResep, 1);
+        }
+        $catIcons = ['fa-medkit', 'fa-heartbeat', 'fa-child', 'fa-eye', 'fa-leaf', 'fa-tint', 'fa-stethoscope', 'fa-plus-square', 'fa-thermometer-half', 'fa-shield'];
+    @endphp
+
+    <div class="nx-main">
         <div class="container">
-            <!-- home wrap -->
-            <div class="home-wrap">
-                <!-- home slick -->
-                <div id="home-slick">
-                    <!-- banner -->
-                    @foreach ($banners as $banner)
-                        <div class="banner banner-1">
-                            <img src="{{ asset('storage/' . $banner->foto) }}" alt="{{ $banner->judul }}">
-                        </div>
-                    @endforeach
-                    <!-- /banner -->
+
+            @if (!Auth::check())
+                <div class="nx-notice">
+                    <i class="fa fa-info-circle"></i>
+                    <span>Login untuk transaksi obat yang memerlukan resep dokter.</span>
+                    <a href="{{ route('login.form') }}">Masuk</a>
                 </div>
-                <!-- /home slick -->
-            </div>
-            <!-- /home wrap -->
-        </div>
-        <!-- /container -->
-    </div>
-    <!-- /HOME -->
+            @endif
 
-
-    <!-- section -->
-    <div class="section">
-        <!-- container -->
-        <div class="container">
-            <!-- row -->
-            <div class="row">
-                <!-- section title -->
-                <div class="col-md-12">
-                    <div class="section-title">
-                        <h2 class="title">Produk Diskon</h2>
-                        <div class="pull-right">
-                            <div class="product-slick-dots-2 custom-dots">
+            {{-- Banner --}}
+            @if ($banners->isNotEmpty())
+                <div class="nx-hero">
+                    <div id="home-slick">
+                        @foreach ($banners as $banner)
+                            <div class="banner banner-1">
+                                <img src="{{ asset('storage/' . $banner->foto) }}" alt="{{ $banner->judul }}">
                             </div>
-                        </div>
+                        @endforeach
                     </div>
                 </div>
-                <!-- section title -->
-                <!-- Product Slick -->
-                <div class="col-md-12">
-                    <div class="row">
-                        <div id="product-slick-2" class="product-slick">
-                            <!-- Product Single -->
-                            @foreach ($diskonbarang as $item)
-                                <div class="product product-single product-hot">
-                                    <div class="product-thumb">
-                                        <div class="product-label">
-                                            <span class="sale">-{{ $item->diskon }}%</span>
-                                        </div>
-                                        <a href="{{ route('produk.detail', $item->id_barang) }}">
-                                            <button class="main-btn quick-view"><i class="fa fa-search-plus"></i>
-                                                Detail</button>
-                                        </a>
-                                        <img src="{{ asset('storage/' . ($item->image ?? 'default.png')) }}" alt="">
-                                    </div>
-                                    <div class="product-body">
-                                        <h3 class="product-price">
-                                            Rp.{{ number_format($item->hrgjual_barang2 - ($item->hrgjual_barang2 * $item->diskon) / 100, 0, ',', '.') }}<small
-                                                style="font-weight: bold">/{{ $item->sat_barang }}</small>
-                                            <del
-                                                class="product-old-price">Rp.{{ number_format($item->hrgjual_barang2, 0, ',', '.') }}</del>
-                                        </h3>
-                                        <div class="product-stock" style="font-size: 12px; margin-bottom: 4px; color: {{ $item->stok_barang <= 5 ? '#d9534f' : '#5cb85c' }};">
-                                            Stok: {{ $item->stok_barang }} {{ $item->sat_barang }}
-                                        </div>
-                                        <div class="product-rating">
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star-o empty"></i>
-                                        </div>
-                                        <h2 class="product-name"><a
-                                                href="#">{{ Str::limit($item->nm_barang, 27) }}</a></h2>
-                                        <div class="product-btns d-flex align-items-center justify-content-between">
-                                            <form action="{{ route('order.addToCart', $item->id_barang) }}" method="post"
-                                                style="display: inline-block;" title="Pesan Ke Aplikasi">
-                                                @csrf
-                                                <button type="submit" class="primary-btn add-to-cart">
-                                                    <i class="fa fa-shopping-cart"></i>
-                                                    <span class="text-label">Add to cart</span>
-                                                </button>
-                                                <input type="hidden" name="redirect" value="0">
-                                            </form>
+            @endif
 
-                                            <!-- Tambahkan ini agar bintang bisa muncul di samping tombol saat responsive -->
-                                            <div class="d-inline-flex ms-2 responsive-rating">
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star-o empty"></i>
-                                            </div>
-                                        </div>
-                                    </div>
+            {{-- Aksi cepat --}}
+            <div class="nx-section nx-quick">
+                <button type="button" class="nx-quick-card c1" onclick="openWhatsApp()">
+                    <h3>Konsultasi Apoteker</h3>
+                    <p>Tanya obat &amp; keluhan kesehatan langsung ke apoteker kami.</p>
+                    <span class="nx-pill">Chat Sekarang</span>
+                    <i class="fa fa-user-md nx-qicon"></i>
+                </button>
+                <a class="nx-quick-card c2"
+                    href="https://wa.me/{{ $waResep }}?text={{ rawurlencode('Halo ' . ($companySetting->nama_perusahaan ?? 'Apotek') . ', saya ingin menebus resep dokter. Foto resep saya kirim di sini.') }}"
+                    target="_blank" rel="noopener" onclick="if (window.fbq) fbq('track', 'Contact');">
+                    <h3>Punya Resep Dokter?</h3>
+                    <p>Kirim foto resep, kami siapkan obatnya untuk Anda.</p>
+                    <span class="nx-pill">Kirim Resep</span>
+                    <i class="fa fa-file-text-o nx-qicon"></i>
+                </a>
+            </div>
+
+            {{-- Kategori --}}
+            @if (($kategori ?? collect())->isNotEmpty())
+                <div class="nx-section">
+                    <div class="nx-sec-head">
+                        <h2>Kategori</h2>
+                        <a href="{{ route('produk.all') }}" class="nx-more">Semua Produk <i class="fa fa-angle-right"></i></a>
+                    </div>
+                    <div class="nx-cats">
+                        @foreach ($kategori as $i => $kat)
+                            <a href="{{ route('produk.kategori', ['id' => $kat->id]) }}" class="nx-cat-chip">
+                                <span class="ic"><i class="fa {{ $catIcons[$i % count($catIcons)] }}"></i></span>
+                                {{ \Illuminate\Support\Str::title(\Illuminate\Support\Str::lower($kat->name)) }}
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            {{-- Produk Diskon --}}
+            @if ($diskonbarang->isNotEmpty())
+                <div class="nx-section nx-panel">
+                    <div class="nx-sec-head">
+                        <h2>Produk Promo</h2>
+                        <a href="{{ route('produk.all') }}" class="nx-more">Lihat Semua <i class="fa fa-angle-right"></i></a>
+                    </div>
+                    <div class="nx-row">
+                        @foreach ($diskonbarang as $item)
+                            @include('frontend.partials.product-card', ['item' => $item, 'tag' => 'diskon'])
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            {{-- Produk Terlaris --}}
+            @if (($produkTerlaris ?? collect())->isNotEmpty())
+                <div class="nx-section">
+                    <div class="nx-sec-head">
+                        <h2>Produk Terlaris</h2>
+                        <a href="{{ route('produk.all') }}" class="nx-more">Lihat Semua <i class="fa fa-angle-right"></i></a>
+                    </div>
+                    <div class="nx-row">
+                        @foreach ($produkTerlaris as $item)
+                            @include('frontend.partials.product-card', ['item' => $item, 'tag' => 'terlaris'])
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            {{-- Rekomendasi --}}
+            @if ($databarang->isNotEmpty())
+                <div class="nx-section nx-panel">
+                    <div class="nx-sec-head">
+                        <h2>Rekomendasi Untukmu</h2>
+                        <a href="{{ route('produk.all') }}" class="nx-more">Lihat Semua <i class="fa fa-angle-right"></i></a>
+                    </div>
+                    <div class="nx-row">
+                        @foreach ($databarang as $item)
+                            @include('frontend.partials.product-card', ['item' => $item])
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            {{-- Video Edukasi --}}
+            @if ($videos->isNotEmpty())
+                <div class="nx-section">
+                    <div class="nx-sec-head">
+                        <h2>Video Edukasi</h2>
+                        <a href="{{ route('video-edukasi.all') }}" class="nx-more">Lihat Semua <i class="fa fa-angle-right"></i></a>
+                    </div>
+                    <div class="nx-media">
+                        @foreach ($videos as $video)
+                            <a href="{{ route('video-edukasi.show', $video->slug) }}" class="nx-mcard">
+                                <div class="ph">
+                                    <img src="{{ $video->thumbnail_url ?? asset('images/default.png') }}" alt="{{ $video->judul }}" loading="lazy">
+                                    <span class="play"><i class="fa fa-play-circle"></i></span>
                                 </div>
-                            @endforeach
-                            <!-- /Product Single -->
-                        </div>
+                                <div class="bd"><h3>{{ \Illuminate\Support\Str::limit($video->judul, 70) }}</h3></div>
+                            </a>
+                        @endforeach
                     </div>
                 </div>
-                <!-- /Product Slick -->
-            </div>
-            <!-- /row -->
-        </div>
-        <!-- /container -->
-    </div>
-    <!-- /section -->
+            @endif
 
-    <!-- section -->
-    <div class="section">
-        <!-- container -->
-        <div class="container">
-            <!-- row -->
-            <div class="row">
-                <!-- section title -->
-                <div class="col-md-12">
-                    <div class="section-title">
-                        <h2 class="title">Produk terlaris</h2>
-                        <div class="pull-right">
-                            <div class="product-slick-dots-3 custom-dots">
-                            </div>
-                        </div>
+            {{-- Artikel --}}
+            @if ($articles->isNotEmpty())
+                <div class="nx-section">
+                    <div class="nx-sec-head">
+                        <h2>Artikel Kesehatan</h2>
+                        <a href="{{ route('artikel.all') }}" class="nx-more">Lihat Semua <i class="fa fa-angle-right"></i></a>
                     </div>
-                </div>
-                <!-- section title -->
-                <!-- Product Slick -->
-                <div class="col-md-12">
-                    <div class="row">
-                        <div id="product-slick-3" class="product-slick">
-                            <!-- Product Single -->
-                            @foreach ($databarang as $item)
-                                <div class="product product-single product-hot">
-                                    <div class="product-thumb">
-                                        <div class="product-label">
-                                            <span>Terlaris</span>
-                                        </div>
-                                        <a href="{{ route('produk.detail', $item->id_barang) }}">
-                                            <button class="main-btn quick-view"><i class="fa fa-search-plus"></i>
-                                                Detail</button>
-                                        </a>
-                                        <img src="{{ asset('storage/' . ($item->image ?? 'default.png')) }}"
-                                            alt="">
-                                    </div>
-                                    <div class="product-body">
-                                        <h3 class="product-price">
-                                            Rp{{ number_format($item->hrgjual_barang2, 0, ',', '.') }}<small
-                                                style="font-weight: bold">/{{ $item->sat_barang }}</small>
-                                        </h3>
-                                        <div class="product-stock" style="font-size: 12px; margin-bottom: 4px; color: {{ $item->stok_barang <= 5 ? '#d9534f' : '#5cb85c' }};">
-                                            Stok: {{ $item->stok_barang }} {{ $item->sat_barang }}
-                                        </div>
-                                        <div class="product-rating">
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star"></i>
-                                            <i class="fa fa-star-o empty"></i>
-                                        </div>
-                                        <h2 class="product-name"><a
-                                                href="#">{{ Str::limit($item->nm_barang, 27) }}</a></h2>
-                                        <div class="product-btns d-flex align-items-center justify-content-between">
-                                            <form action="{{ route('order.addToCart', $item->id_barang) }}" method="post"
-                                                style="display: inline-block;" title="Pesan Ke Aplikasi">
-                                                @csrf
-                                                <button type="submit" class="primary-btn add-to-cart">
-                                                    <i class="fa fa-shopping-cart"></i>
-                                                    <span class="text-label">Add to cart</span>
-                                                </button>
-                                                <input type="hidden" name="redirect" value="0">
-                                            </form>
-
-                                            <!-- Tambahkan ini agar bintang bisa muncul di samping tombol saat responsive -->
-                                            <div class="d-inline-flex ms-2 responsive-rating">
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star"></i>
-                                                <i class="fa fa-star"></i>
-                                            </div>
-                                        </div>
-                                    </div>
+                    <div class="nx-media">
+                        @foreach ($articles as $article)
+                            <a href="{{ route('article.show', $article->slug) }}" class="nx-mcard">
+                                <div class="ph">
+                                    @if ($article->thumbnail)
+                                        <img src="{{ asset('storage/' . $article->thumbnail) }}" alt="{{ $article->title }}" loading="lazy">
+                                    @endif
                                 </div>
-                            @endforeach
-                            <!-- /Product Single -->
-                        </div>
+                                <div class="bd">
+                                    <h3>{{ \Illuminate\Support\Str::limit($article->title, 70) }}</h3>
+                                    <p>{{ \Illuminate\Support\Str::limit(strip_tags($article->content), 90) }}</p>
+                                </div>
+                            </a>
+                        @endforeach
                     </div>
                 </div>
-                <!-- /Product Slick -->
+            @endif
+
+            <div class="nx-visitor">
+                <span><i class="fa fa-eye"></i> <b>{{ number_format($visitorCount ?? 0, 0, ',', '.') }}</b> pengunjung halaman ini</span>
             </div>
-            <!-- /row -->
         </div>
-        <!-- /container -->
     </div>
-    <!-- /container -->
-    </div>
-    <!-- /section -->
-
-    @if ($videos->isNotEmpty())
-    <!-- section -->
-    <div class="section">
-        <!-- container -->
-        <div class="container">
-            <!-- row -->
-            <div class="row">
-                <!-- section title -->
-                <div class="col-md-12">
-                    <div class="section-title">
-                        <h2 class="title">Video Edukasi</h2>
-                    </div>
-                </div>
-                <!-- section title -->
-
-                <!-- Video Single -->
-                @foreach ($videos as $video)
-                    <div class="col-md-4 col-sm-6 col-xs-12" data-aos="fade-up">
-                        <div class="product product-single d-flex flex-column shadow"
-                            style="height: 100%; display: flex; border-radius: 8px; overflow: hidden; transition: 0.3s; background-color: #F6F7F8;">
-                            <div class="product-thumb" style="overflow: hidden; position: relative;">
-                                <a href="{{ route('video-edukasi.show', $video->slug) }}">
-                                    <img src="{{ $video->thumbnail_url ?? asset('images/default.png') }}" alt="{{ $video->judul }}"
-                                        style="height: 200px; width: 100%; object-fit: cover; border-radius: 8px 8px 0 0;">
-                                    <i class="fa fa-play-circle"
-                                        style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:48px; color:#fff; text-shadow:0 0 8px rgba(0,0,0,0.6);"></i>
-                                </a>
-                            </div>
-                            <div class="product-body d-flex flex-column" style="flex: 1; padding: 15px;">
-                                <h3 class="title-article" style="min-height: 60px;">
-                                    {{ Str::limit($video->judul, 60) }}
-                                </h3>
-                                <a href="{{ route('video-edukasi.show', $video->slug) }}" class="primary-btn btn-sm mt-auto"
-                                    style="border-radius: 6px;">
-                                    Tonton Video
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-            <!-- /row -->
-        </div>
-        <!-- /container -->
-    </div>
-    <!-- /section -->
-    @endif
-
-    <!-- section -->
-    <div class="section">
-        <!-- container -->
-        <div class="container">
-            <!-- row -->
-            <div class="row">
-                <!-- section title -->
-                <div class="col-md-12">
-                    <div class="section-title">
-                        <h2 class="title">Artikel Terbaru</h2>
-                    </div>
-                </div>
-                <!-- section title -->
-
-                <!-- Product Single -->
-                @foreach ($articles as $article)
-                    <div class="col-md-4 col-sm-6 col-xs-12" data-aos="fade-up">
-                        <div class="product product-single d-flex flex-column shadow"
-                            style="height: 100%; display: flex; border-radius: 8px; overflow: hidden; transition: 0.3s; background-color: #F6F7F8;">
-                            <div class="product-thumb" style="overflow: hidden;">
-                                <a href="{{ route('article.show', $article->slug) }}">
-                                    <img src="{{ asset('storage/' . $article->thumbnail) }}" alt="{{ $article->title }}"
-                                        style="height: 200px; width: 100%; object-fit: cover; border-radius: 8px 8px 0 0; ">
-                                </a>
-                            </div>
-                            <div class="product-body d-flex flex-column" style="flex: 1; padding: 15px;">
-                                <h3 class="title-article" style="min-height: 60px;">
-                                    {{ Str::limit($article->title, 60) }}
-                                </h3>
-                                <p class="product-name" style="flex: 1;">
-                                    {{ Str::limit(strip_tags($article->content), 100) }}
-                                </p>
-                                <a href="{{ route('article.show', $article->slug) }}" class="primary-btn btn-sm mt-auto"
-                                    style="border-radius: 6px;">
-                                    Baca Selengkapnya
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-            <!-- /row -->
-
-            <!-- Visitor Counter -->
-            <div class="row">
-                <div class="col-md-12 text-center" style="margin-top: 20px; margin-bottom: 10px;">
-                    <div style="display: inline-block; padding: 10px 24px; border-radius: 30px; background-color: #f6f7f8; color: #333;">
-                        <i class="fa fa-eye" style="margin-right: 8px; color: #2eb85c;"></i>
-                        <span style="font-weight: bold;">{{ number_format($visitorCount ?? 0, 0, ',', '.') }}</span>
-                        Pengunjung Halaman Ini
-                    </div>
-                </div>
-            </div>
-            <!-- /Visitor Counter -->
-        </div>
-        <!-- /container -->
-    </div>
-    <!-- /section -->
 @endsection

@@ -93,12 +93,10 @@
                                             @endif
                                             @if (!$row->ditarik_ke_gaji)
                                                 <form action="{{ route('inventory.kehadiran.lembur.destroy', $row->id_lembur) }}" method="POST"
-                                                    id="delete-form-lembur-{{ $row->id_lembur }}">
+                                                    onsubmit="return confirm('Hapus lembur {{ $row->tanggal->format('d-m-Y') }}? Data yang dihapus tidak dapat dikembalikan.')">
                                                     @csrf
                                                     @method('DELETE')
-                                                    <button type="button"
-                                                        onclick="confirmDelete('delete-form-lembur-{{ $row->id_lembur }}', '{{ $row->tanggal->format('d-m-Y') }}')"
-                                                        class="btn btn-outline-danger btn-sm">Hapus</button>
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
                                                 </form>
                                             @endif
                                         </div>

@@ -203,6 +203,12 @@
 
         fetch("{{ route('inventory.trbmasukpbf.store-from-order') }}", { method: 'POST', body: form })
             .then(function(res) {
+                if (res.status === 422) {
+                    return res.json().then(function(d) {
+                        if (d && d.message) { alert(d.message); return; }
+                        throw new Error('Gagal menyimpan transaksi');
+                    });
+                }
                 if (!res.ok) throw new Error('Gagal menyimpan transaksi');
                 window.location = "{{ route('inventory.trbmasukpbf.orders.index') }}";
             })
@@ -305,8 +311,44 @@
     document.getElementById('btnEnterNamaTambah').addEventListener('click', function() {
         resolveItemTambahByName(document.getElementById('tambah_nmbrg_dtrbmasuk').value);
     });
+
+    // --- Navigasi keyboard (atas/bawah/Enter/Esc) di panel saran Nama Barang, sama
+    // seperti trkasir/create.blade.php -- supaya memilih item tidak harus pakai mouse.
+    var panelSelectedIndex = -1;
+    function panelItems() { return document.getElementById('panelNamaBarangTambah').querySelectorAll('.list-group-item'); }
+    function panelVisible() {
+        var panel = document.getElementById('panelNamaBarangTambah');
+        return panel.style.display !== 'none' && panelItems().length > 0;
+    }
+    function panelSetActive(index) {
+        var items = panelItems();
+        panelSelectedIndex = index;
+        items.forEach(function(it, idx) { it.classList.toggle('active', idx === panelSelectedIndex); });
+        if (items[panelSelectedIndex]) items[panelSelectedIndex].scrollIntoView({ block: 'nearest' });
+    }
+
     document.getElementById('tambah_nmbrg_dtrbmasuk').addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') { e.preventDefault(); resolveItemTambahByName(this.value); }
+        if (panelVisible() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            var items = panelItems();
+            var next = e.key === 'ArrowDown' ? panelSelectedIndex + 1 : panelSelectedIndex - 1;
+            panelSetActive(Math.max(0, Math.min(next, items.length - 1)));
+            return;
+        }
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            var items = panelItems();
+            if (panelVisible() && panelSelectedIndex >= 0 && items[panelSelectedIndex]) {
+                items[panelSelectedIndex].click();
+            } else {
+                resolveItemTambahByName(this.value);
+            }
+            return;
+        }
+        if (e.key === 'Escape' && panelVisible()) {
+            document.getElementById('panelNamaBarangTambah').style.display = 'none';
+            panelSelectedIndex = -1;
+        }
     });
 
     var searchDelayTambah = null;
@@ -315,6 +357,7 @@
         var panel = document.getElementById('panelNamaBarangTambah');
         var keyword = input.value.trim();
         clearTimeout(searchDelayTambah);
+        panelSelectedIndex = -1;
         if (keyword.length < 2) { panel.style.display = 'none'; return; }
         searchDelayTambah = setTimeout(function() {
             var form = new FormData();
@@ -327,15 +370,18 @@
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
                     panel.innerHTML = '';
+                    panelSelectedIndex = -1;
                     if (!data || data.length === 0) { panel.style.display = 'none'; return; }
-                    data.forEach(function(item) {
+                    data.forEach(function(item, idx) {
                         var div = document.createElement('div');
                         div.className = 'list-group-item list-group-item-action';
                         div.style.cursor = 'pointer';
                         div.textContent = item.nm_barang + ' (Stok: ' + item.stok_barang + ' ' + item.sat_barang + ')';
+                        div.addEventListener('mouseenter', function() { panelSetActive(idx); });
                         div.addEventListener('click', function() {
                             document.getElementById('tambah_nmbrg_dtrbmasuk').value = item.nm_barang;
                             panel.style.display = 'none';
+                            panelSelectedIndex = -1;
                             resolveItemTambahById(item.id_barang);
                         });
                         panel.appendChild(div);
@@ -347,6 +393,7 @@
     document.addEventListener('click', function(e) {
         if (!e.target.closest('#tambah_nmbrg_dtrbmasuk') && !e.target.closest('#panelNamaBarangTambah')) {
             document.getElementById('panelNamaBarangTambah').style.display = 'none';
+            panelSelectedIndex = -1;
         }
     });
 

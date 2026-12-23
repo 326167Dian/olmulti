@@ -23,6 +23,7 @@
                             <th>Kode Order</th>
                             <th>Cara Bayar</th>
                             <th>Total</th>
+                            <th>Follow Up</th>
                             <th>Aksi</th>
                         </tr>
                     </thead>
@@ -50,8 +51,39 @@
                 { data: 'kodetx', name: 'kodetx' },
                 { data: 'nm_carabayar', name: 'nm_carabayar', className: 'text-center' },
                 { data: 'ttl_trkasir', name: 'ttl_trkasir', className: 'text-end' },
+                { data: 'follow_up', name: 'follow_up', orderable: false, searchable: false, className: 'text-center' },
                 { data: 'aksi', name: 'aksi', orderable: false, searchable: false },
             ]
+        });
+    });
+
+    // Delegated ke document (bukan langsung ke elemen select) karena baris tabel ini
+    // digambar ulang oleh DataTables ajax setiap kali data dimuat/berganti halaman.
+    $(document).on('change', '.select-follow-up', function () {
+        var $select = $(this);
+        var nilaiSemula = $select.data('nilai-semula') ?? $select.val();
+        var idTrkasir = $select.data('id');
+        var nilaiBaru = $select.val();
+
+        $select.prop('disabled', true);
+
+        $.ajax({
+            url: '{{ url('inventory/penjualansebelum') }}/' + idTrkasir + '/follow-up',
+            method: 'PUT',
+            data: {
+                _token: '{{ csrf_token() }}',
+                follow_up: nilaiBaru
+            },
+            success: function () {
+                $select.data('nilai-semula', nilaiBaru);
+            },
+            error: function () {
+                $select.val(nilaiSemula);
+                Swal.fire('Gagal', 'Status Follow Up gagal disimpan, coba lagi.', 'error');
+            },
+            complete: function () {
+                $select.prop('disabled', false);
+            }
         });
     });
 </script>

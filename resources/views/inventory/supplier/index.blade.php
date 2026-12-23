@@ -43,12 +43,10 @@
                                 <a href="{{ route('inventory.supplier.hutang', $row->id_supplier) }}"
                                     class="btn btn-success btn-sm">Hutang</a>
                                 <form action="{{ route('inventory.supplier.destroy', $row->id_supplier) }}"
-                                    method="POST" class="d-inline" id="delete-form-{{ $row->id_supplier }}">
+                                    method="POST" class="d-inline" onsubmit="return confirm('Hapus supplier {{ $row->nm_supplier }}? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-form-{{ $row->id_supplier }}', '{{ $row->nm_supplier }}')"
-                                        class="btn btn-danger btn-sm">Hapus</button>
+                                    <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                                 </form>
                             </td>
                         </tr>

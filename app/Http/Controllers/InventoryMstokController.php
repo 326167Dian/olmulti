@@ -321,6 +321,18 @@ class InventoryMstokController extends Controller
     }
 
     /** Ports act=edit -- Riwayat Penjualan + Riwayat Pembelian untuk satu item. */
+    /**
+     * CATATAN (2026-12-14): sempat dicoba menambahkan baris buatan
+     * "Penyesuaian / Saldo Tidak Tercatat" supaya totalMasuk-totalKeluar selalu
+     * sama dengan stok_barang -- DIBATALKAN atas permintaan user, karena baris
+     * tanpa No Transaksi/id Transaksi tidak bisa dipakai untuk menelusuri ke
+     * pelanggan ("saya pasti kalah kalau berdebat dengan customer"). Halaman
+     * ini sekarang murni menampilkan riwayat transaksi ASLI dari
+     * trbmasuk_detail/trkasir_detail apa adanya -- kalau totalnya tidak sama
+     * dengan stok_barang, itu sinyal nyata bahwa stok_barang butuh dikoreksi
+     * lewat Stok Opname (lihat [[project_stok_sinkronisasi]] di memory), bukan
+     * sesuatu yang perlu "diseragamkan" di tampilan.
+     */
     public function riwayat(string $kdBarang)
     {
         $barang = Product::where('kd_barang', $kdBarang)->firstOrFail();

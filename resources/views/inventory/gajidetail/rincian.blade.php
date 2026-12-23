@@ -6,6 +6,10 @@
     <div class="card">
         <div class="card-header">
             <h3 class="card-title">Rincian Kehadiran {{ $admin->nama_lengkap }} -- {{ $tglAwal }} s/d {{ $tglAkhir }}</h3>
+            <a class="btn btn-sm btn-outline-secondary float-end" target="_blank"
+                href="{{ route('inventory.gajidetail.rincian-kehadiran.cetak', ['id_admin' => $admin->id_admin, 'tgl_awal' => $tglAwal, 'tgl_akhir' => $tglAkhir]) }}">
+                Cetak
+            </a>
             <small class="text-muted">Kolom Nilai sudah termasuk lembur yang masih berstatus "Diajukan" (lihat badge per baris) supaya bisa ditinjau sebelum disetujui -- Slip Gaji sungguhan tetap hanya membayar lembur yang sudah disetujui pemilik.</small>
         </div>
         <div class="card-body">

@@ -60,12 +60,10 @@
                                     <a href="{{ route('inventory.pto.edit', $row->id_pto) }}"
                                         class="btn btn-warning btn-sm">Edit</a>
                                     <form action="{{ route('inventory.pto.destroy', $row->id_pto) }}" method="POST"
-                                        class="d-inline" id="delete-form-{{ $row->id_pto }}">
+                                        class="d-inline" onsubmit="return confirm('Hapus data PTO ini? Data yang dihapus tidak dapat dikembalikan.')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="button"
-                                            onclick="confirmDelete('delete-form-{{ $row->id_pto }}', 'data PTO ini')"
-                                            class="btn btn-danger btn-sm">Hapus</button>
+                                        <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                                     </form>
                                 @endif
                             </td>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\CekPenerimaanBelumSelesai;
 use App\Models\Batch;
 use App\Models\BarangSupplier;
 use App\Models\Fitur;
@@ -16,6 +17,7 @@ use App\Models\SupplierOrderDetail;
 use App\Models\Trbmasuk;
 use App\Models\TrbmasukDetail;
 use App\Models\TrbmasukDetailHist;
+use App\Support\StokLogContext;
 use App\Models\TrxOrders;
 use App\Services\JurnalPembayaranDistributorService;
 use Illuminate\Http\Request;
@@ -24,6 +26,8 @@ use Illuminate\Support\Facades\DB;
 
 class InventoryTrbmasukPbfController extends Controller
 {
+    use CekPenerimaanBelumSelesai;
+
     /**
      * Modul "Barang Masuk dari PBF" (module=trbmasukpbf), mengikuti
      * public/apotekberlian/masuk/modul/mod_trbmasukpbf/*.php.
@@ -176,7 +180,7 @@ class InventoryTrbmasukPbfController extends Controller
 
         DB::transaction(function () use ($trbmasuk) {
             foreach (TrbmasukDetail::where('kd_trbmasuk', $trbmasuk->kd_trbmasuk)->get() as $row) {
-                Product::where('id_barang', $row->id_barang)->decrement('stok_barang', $row->qty_dtrbmasuk);
+                StokLogContext::run('trbmasuk_pbf_hapus_transaksi', $row->kd_trbmasuk, fn () => Product::where('id_barang', $row->id_barang)->decrement('stok_barang', $row->qty_dtrbmasuk));
 
                 TrbmasukDetailHist::create($row->only([
                     'kd_trbmasuk', 'kd_orders', 'id_barang', 'kd_barang', 'nmbrg_dtrbmasuk', 'qty_dtrbmasuk',
@@ -278,6 +282,10 @@ class InventoryTrbmasukPbfController extends Controller
         $noBatch = $validated['no_batch'] ?? '';
         $kdOrders = $validated['kd_orders'] ?? '';
 
+        if ($pesan = $this->pesanPenerimaanBelumSelesai($kdOrders, Auth::guard('admin')->id())) {
+            return response()->json(['status' => 'error', 'message' => $pesan], 422);
+        }
+
         if ($minExpError = $this->minExpDateError($expDate)) {
             return response()->json(['status' => 'error', 'message' => $minExpError], 422);
         }
@@ -310,15 +318,15 @@ class InventoryTrbmasukPbfController extends Controller
                 ]);
 
                 if ($tipeBarang === 'bonus') {
-                    Product::where('id_barang', $validated['id_barang'])
-                        ->update(['stok_barang' => DB::raw('stok_barang - ' . (float) $qtyLama . ' + ' . (float) $qtyRetailBaru)]);
+                    StokLogContext::run('trbmasuk_pbf_masuk', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $validated['id_barang'])
+                        ->update(['stok_barang' => DB::raw('stok_barang - ' . (float) $qtyLama . ' + ' . (float) $qtyRetailBaru)]));
                 } else {
-                    Product::where('id_barang', $validated['id_barang'])->update([
+                    StokLogContext::run('trbmasuk_pbf_masuk', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $validated['id_barang'])->update([
                         'stok_barang' => DB::raw('stok_barang - ' . (float) $qtyLama . ' + ' . (float) $qtyRetailBaru),
                         'hna' => $validated['hnasat_dtrbmasuk'],
                         'hrgsat_barang' => $this->hitungHargaSatuan($validated['hnasat_dtrbmasuk'], $validated['konversi'], $diskon),
                         'hrgjual_barang' => round($validated['hrgjual_dtrbmasuk']),
-                    ]);
+                    ]));
                 }
 
                 // Gap diperbaiki 2026-09-05: sebelumnya cabang "gabung ke baris yang sudah
@@ -376,18 +384,18 @@ class InventoryTrbmasukPbfController extends Controller
                 ]);
 
                 if ($tipeBarang === 'bonus') {
-                    Product::where('id_barang', $validated['id_barang'])->update([
+                    StokLogContext::run('trbmasuk_pbf_masuk', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $validated['id_barang'])->update([
                         'stok_barang' => DB::raw('stok_barang + ' . (float) $qtyRetail),
-                    ]);
+                    ]));
                 } else {
-                    Product::where('id_barang', $validated['id_barang'])->update([
+                    StokLogContext::run('trbmasuk_pbf_masuk', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $validated['id_barang'])->update([
                         'stok_barang' => DB::raw('stok_barang + ' . (float) $qtyRetail),
                         'hna' => $validated['hnasat_dtrbmasuk'],
                         'konversi' => $validated['konversi'],
                         'sat_grosir' => $validated['sat_grosir'],
                         'hrgsat_barang' => $this->hitungHargaSatuan($validated['hnasat_dtrbmasuk'], $validated['konversi'], $diskon),
                         'hrgjual_barang' => round($validated['hrgjual_dtrbmasuk']),
-                    ]);
+                    ]));
                 }
 
                 if ($noBatch !== '') {
@@ -446,7 +454,7 @@ class InventoryTrbmasukPbfController extends Controller
                 'id_admin' => Auth::guard('admin')->id(),
             ]);
 
-            Product::where('id_barang', $detail->id_barang)->update(['stok_barang' => DB::raw('stok_barang + (' . (float) ($qtyBaru - $qtyLama) . ')')]);
+            StokLogContext::run('trbmasuk_pbf_ubah_qty', $detail->kd_trbmasuk, fn () => Product::where('id_barang', $detail->id_barang)->update(['stok_barang' => DB::raw('stok_barang + (' . (float) ($qtyBaru - $qtyLama) . ')')]));
 
             if ($detail->no_batch) {
                 Batch::where('kd_transaksi', $detail->kd_trbmasuk)
@@ -468,7 +476,7 @@ class InventoryTrbmasukPbfController extends Controller
     public function detailDestroy(TrbmasukDetail $detail)
     {
         DB::transaction(function () use ($detail) {
-            Product::where('id_barang', $detail->id_barang)->decrement('stok_barang', $detail->qty_dtrbmasuk);
+            StokLogContext::run('trbmasuk_pbf_hapus_baris', $detail->kd_trbmasuk, fn () => Product::where('id_barang', $detail->id_barang)->decrement('stok_barang', $detail->qty_dtrbmasuk));
 
             TrbmasukDetailHist::create($detail->only([
                 'kd_trbmasuk', 'kd_orders', 'id_barang', 'kd_barang', 'nmbrg_dtrbmasuk', 'qty_dtrbmasuk',
@@ -538,12 +546,16 @@ class InventoryTrbmasukPbfController extends Controller
 
         $this->syncBarangSupplier($trbmasuk->kd_trbmasuk, $validated['id_supplier']);
 
+        // 'petugas' jurnal kas ikut memakai petugas_lunas yang sudah diputuskan di
+        // validateHeader() (dipertahankan kalau transaksi ini sudah LUNAS sebelumnya) --
+        // supaya pemilik yang sekadar mengoreksi data lewat halaman ubah ini tidak ikut
+        // menimpa atribusi "siapa yang menerima pembayaran" di jurnal kas juga.
         app(JurnalPembayaranDistributorService::class)->sinkron(
             $trbmasuk->kd_trbmasuk,
             $validated['nm_supplier'],
             $validated['carabayar'],
             (float) $validated['ttl_trbmasuk'],
-            Auth::guard('admin')->user()->nama_lengkap
+            $validated['petugas_lunas'] ?: Auth::guard('admin')->user()->nama_lengkap
         );
 
         return redirect()->route('inventory.trbmasukpbf.index')->with('success', 'Transaksi barang masuk berhasil diperbarui.');
@@ -588,6 +600,10 @@ class InventoryTrbmasukPbfController extends Controller
         $order = SupplierOrder::findOrFail($request->query('id'));
         $admin = Auth::guard('admin')->user();
         $setheader = Setheader::first();
+
+        if ($pesan = $this->pesanPenerimaanBelumSelesai($order->kd_trbmasuk, $admin->id_admin)) {
+            return redirect()->route('inventory.trbmasukpbf.orders.index')->with('error', $pesan);
+        }
 
         $kdTransaksi = $this->resolveOrderReceiveKode($admin->id_admin, $order->kd_trbmasuk);
 
@@ -639,6 +655,10 @@ class InventoryTrbmasukPbfController extends Controller
             // dibatasi juga di sini supaya field 'batch' tidak lolos validasi lalu gagal SQL.
             'value' => 'required|string|max:100',
         ]);
+
+        if ($pesan = $this->pesanPenerimaanBelumSelesai($validated['kd_orders'], Auth::guard('admin')->id())) {
+            return response()->json(['status' => 'error', 'message' => $pesan], 422);
+        }
 
         if ($validated['field'] === 'batch' && strlen($validated['value']) > 10) {
             return response()->json(['status' => 'error', 'message' => 'No. Batch maksimal 10 karakter.'], 422);
@@ -700,7 +720,7 @@ class InventoryTrbmasukPbfController extends Controller
 
         if ($detail) {
             DB::transaction(function () use ($detail) {
-                Product::where('id_barang', $detail->id_barang)->decrement('stok_barang', $detail->qty_dtrbmasuk);
+                StokLogContext::run('trbmasuk_pbf_hapus_dari_pesanan', $detail->kd_trbmasuk, fn () => Product::where('id_barang', $detail->id_barang)->decrement('stok_barang', $detail->qty_dtrbmasuk));
 
                 SupplierOrderDetail::where('id_barang', $detail->id_barang)
                     ->where('kd_trbmasuk', $detail->kd_orders)
@@ -767,6 +787,10 @@ class InventoryTrbmasukPbfController extends Controller
         $validated = $this->validateHeader($request);
         $validated['kd_orders'] = $request->input('kd_orders', '');
         $admin = Auth::guard('admin')->user();
+
+        if ($pesan = $this->pesanPenerimaanBelumSelesai((string) $validated['kd_orders'], $admin->id_admin)) {
+            return response()->json(['status' => 'error', 'message' => $pesan], 422);
+        }
 
         DB::transaction(function () use ($validated, $admin) {
             $existing = Trbmasuk::where('kd_trbmasuk', $validated['kd_trbmasuk'])->first();
@@ -1231,19 +1255,39 @@ class InventoryTrbmasukPbfController extends Controller
         }
 
         // ttl_trbmasuk/sisa_bayar dihitung ulang dari baris trbmasuk_detail yang sudah
-        // tersimpan (bukan dipercaya dari input form) -- form Input Manual
-        // (trbmasukpbf/form.blade.php) mengirim keduanya hardcoded '0' karena belum ada
-        // footer Sub Total/Total Tagihan seperti modul non-PBF, sehingga Sisa Bayar selalu
-        // tercatat 0 meski carabayar=KREDIT.
+        // tersimpan (bukan dipercaya dari input form) -- lebih tepercaya daripada nilai
+        // yang sempat diketik/dihitung di browser lalu ketinggalan zaman kalau baris
+        // detail berubah lagi setelah itu. dp_bayar TETAP dipercaya dari form: sejak
+        // 2026-12-15 form Input Manual (trbmasukpbf/form.blade.php, lewat footer AJAX di
+        // partials/detail-table.blade.php) punya footer Diskon Faktur/Total Tagihan sama
+        // seperti modul non-PBF (trbmasuk/partials/detail-table.blade.php) dan PBF
+        // Terima Barang dari Pesanan (partials/receive-detail-table.blade.php) --
+        // mengirim nominal diskon faktur yang sesungguhnya diisi user, bukan hardcoded '0'.
         $totalBarang = (float) TrbmasukDetail::where('kd_trbmasuk', $validated['kd_trbmasuk'])->sum('hrgttl_dtrbmasuk');
         $validated['ttl_trbmasuk'] = $totalBarang;
         $validated['sisa_bayar'] = $totalBarang - $validated['dp_bayar'];
 
         // Mengikuti act=input_trbmasuk/ubah_trbmasuk legacy: setiap kali disimpan dengan
-        // carabayar=LUNAS, tgl_lunas/petugas_lunas SELALU di-stamp ulang ke hari ini/petugas
-        // yang sedang login (bukan hanya saat transisi dari belum-lunas ke lunas).
-        $validated['tgl_lunas'] = $validated['carabayar'] === 'LUNAS' ? now()->toDateString() : '1970-01-01';
-        $validated['petugas_lunas'] = $validated['carabayar'] === 'LUNAS' ? Auth::guard('admin')->user()->nama_lengkap : '';
+        // carabayar=LUNAS, tgl_lunas/petugas_lunas di-stamp ke hari ini/petugas yang sedang
+        // login -- KECUALI di mode ubah (Trbmasuk::update(), pemilik-only) kalau transaksi
+        // SUDAH LUNAS sebelumnya dan tetap LUNAS: pemilik yang hanya mengoreksi data (mis.
+        // diskon faktur) di sini TIDAK ikut menimpa atribusi "siapa yang menerima
+        // pembayaran" dengan namanya sendiri -- diperbaiki 2026-12-15 setelah pemilik
+        // mengoreksi diskon faktur satu transaksi PBF dan mendapati petugas_lunas berubah
+        // jadi namanya, bukan petugas yang sesungguhnya memproses pembayaran itu.
+        $sudahLunasSebelumnya = $existing && strtoupper((string) $existing->carabayar) === 'LUNAS';
+        if ($validated['carabayar'] === 'LUNAS') {
+            if ($sudahLunasSebelumnya) {
+                $validated['tgl_lunas'] = $existing->tgl_lunas;
+                $validated['petugas_lunas'] = $existing->petugas_lunas;
+            } else {
+                $validated['tgl_lunas'] = now()->toDateString();
+                $validated['petugas_lunas'] = Auth::guard('admin')->user()->nama_lengkap;
+            }
+        } else {
+            $validated['tgl_lunas'] = '1970-01-01';
+            $validated['petugas_lunas'] = '';
+        }
 
         return $validated;
     }
@@ -1277,6 +1321,12 @@ class InventoryTrbmasukPbfController extends Controller
         $existing = Trbmasuk::where('kd_orders', $kdOrders)->where('jenis', 'pbf')->first();
         if ($existing) {
             return $existing->kd_trbmasuk;
+        }
+
+        // Lanjutkan draft penerimaan milik admin ini sendiri (baris sudah masuk
+        // trbmasuk_detail tapi header belum disimpan), jangan dibuatkan kode baru.
+        if ($kodeDraft = $this->kodeDraftPenerimaanMilik($kdOrders, $idAdmin)) {
+            return $kodeDraft;
         }
 
         $existingKdbm = Kdbm::where('id_admin', $idAdmin)
@@ -1342,7 +1392,14 @@ class InventoryTrbmasukPbfController extends Controller
      */
     private function minExpDateError(string $expDate): ?string
     {
-        $minDays = (int) (Setheader::first()->empatbelas ?? 0);
+        // Bug diperbaiki 2026-11-26: Setheader::first() bisa null (apotek baru yang
+        // belum pernah mengisi Header Struk sama sekali, mis. insiden apotekbenmari.my.id
+        // -- tabel setheader kosong) -- ->empatbelas di objek null dulu bikin seluruh
+        // request detailStore()/receiveDetailUpdate() gagal 500 (PHP warning "Attempt to
+        // read property on null" ditangkap HandleExceptions Laravel jadi ErrorException),
+        // membuat fetch() di JS gagal parse JSON lalu diam-diam tidak melakukan apa-apa
+        // sama sekali saat tombol "Simpan Detail" diklik.
+        $minDays = (int) (Setheader::first()?->empatbelas ?? 0);
 
         if ($minDays <= 0) {
             return null;
@@ -1416,17 +1473,17 @@ class InventoryTrbmasukPbfController extends Controller
         $hrgjualBarang = round($hrgjual);
 
         if ($tipeBarang === 'bonus') {
-            Product::where('id_barang', $odt->id_barang)->update([
+            StokLogContext::run('trbmasuk_pbf_migrasi_order', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $odt->id_barang)->update([
                 'stok_barang' => DB::raw('stok_barang + ' . (float) $qtyDtrbmasuk),
-            ]);
+            ]));
         } else {
-            Product::where('id_barang', $odt->id_barang)->update([
+            StokLogContext::run('trbmasuk_pbf_migrasi_order', $validated['kd_trbmasuk'], fn () => Product::where('id_barang', $odt->id_barang)->update([
                 'stok_barang' => DB::raw('stok_barang + ' . (float) $qtyDtrbmasuk),
                 'hna' => $hna,
                 'hrgsat_barang' => $hrgsat,
                 'hrgsat_grosir' => round($hna),
                 'hrgjual_barang' => $hrgjualBarang,
-            ]);
+            ]));
         }
 
         $odt->update(['masuk' => '0']);
@@ -1557,7 +1614,7 @@ class InventoryTrbmasukPbfController extends Controller
 
         $selisihQty = $detail->qty_dtrbmasuk - $qtyLama;
         if ($selisihQty != 0) {
-            Product::where('id_barang', $detail->id_barang)->update(['stok_barang' => DB::raw('stok_barang + (' . (float) $selisihQty . ')')]);
+            StokLogContext::run('trbmasuk_pbf_ubah_field', $detail->kd_trbmasuk, fn () => Product::where('id_barang', $detail->id_barang)->update(['stok_barang' => DB::raw('stok_barang + (' . (float) $selisihQty . ')')]));
         }
     }
 

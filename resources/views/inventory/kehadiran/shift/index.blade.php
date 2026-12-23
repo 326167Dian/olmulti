@@ -45,12 +45,10 @@
                                     <i class="fas fa-edit"></i> Edit
                                 </a>
                                 <form action="{{ route('inventory.kehadiran.shift.destroy', $row->id_shift) }}" method="POST"
-                                    class="d-inline" id="delete-form-shift-{{ $row->id_shift }}">
+                                    class="d-inline" onsubmit="return confirm('Hapus shift {{ $row->nama_shift }}? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-form-shift-{{ $row->id_shift }}', '{{ $row->nama_shift }}')"
-                                        class="btn btn-danger btn-sm">
+                                    <button type="submit" class="btn btn-danger btn-sm">
                                         <i class="fa fa-trash"></i> Hapus
                                     </button>
                                 </form>

@@ -38,7 +38,7 @@
                     <div class="row">
                         <div class="col-md-3 form-group">
                             <label for="bulan">Bulan</label>
-                            <select class="form-control @error('bulan') is-invalid @enderror" name="bulan" required>
+                            <select class="form-control @error('bulan') is-invalid @enderror" name="bulan" id="bulan" required onchange="hitungTanggalPeriode()">
                                 @for ($b = 1; $b <= 12; $b++)
                                     <option value="{{ $b }}" {{ old('bulan', (int) date('n')) == $b ? 'selected' : '' }}>
                                         {{ \App\Models\GajiDetail::namaBulan($b) }}
@@ -49,7 +49,7 @@
                         </div>
                         <div class="col-md-3 form-group">
                             <label for="tahun">Tahun</label>
-                            <select class="form-control @error('tahun') is-invalid @enderror" name="tahun" required>
+                            <select class="form-control @error('tahun') is-invalid @enderror" name="tahun" id="tahun" required onchange="hitungTanggalPeriode()">
                                 @for ($t = (int) date('Y') - 1; $t <= (int) date('Y') + 1; $t++)
                                     <option value="{{ $t }}" {{ old('tahun', (int) date('Y')) == $t ? 'selected' : '' }}>{{ $t }}</option>
                                 @endfor
@@ -115,7 +115,7 @@
                             <input type="number" step="0.01" min="0" name="lembur" id="lembur"
                                 class="form-control @error('lembur') is-invalid @enderror" value="{{ old('lembur') }}"
                                 placeholder="Kosongkan untuk tarik otomatis">
-                            <small class="text-muted">Kosongkan untuk menarik otomatis dari Kehadiran Pegawai &gt; Lembur (jam disetujui &times; tarif lembur/jam) sesuai Tanggal Awal &amp; Akhir di atas.</small>
+                            <small class="text-muted">Kosongkan untuk menarik otomatis dari Kehadiran Pegawai &gt; Lembur (jam disetujui &times; tarif lembur/jam) sesuai Tanggal Awal &amp; Akhir di atas. <strong>Pastikan Tanggal Awal/Akhir sesuai Bulan yang dipilih</strong> -- kalau beda bulan, Lembur/Komisi/Potongan Telat otomatis akan terhitung dari bulan yang salah.</small>
                             @error('lembur') <span class="invalid-feedback d-block">{{ $message }}</span> @enderror
                         </div>
                         <div class="col-md-6 form-group">
@@ -173,6 +173,29 @@
                         document.getElementById('transportasi').value = (transportasiHarian * hari).toFixed(2);
                     }
 
+                    function duaDigit(n) {
+                        return (n < 10 ? '0' : '') + n;
+                    }
+
+                    // Isi Tanggal Awal/Akhir otomatis = 1 s/d akhir bulan dari pilihan
+                    // Bulan+Tahun, supaya tidak ketinggalan tanggal bulan sebelumnya
+                    // (penyebab nyata insiden 2026-12-03: bulan "November" terpilih tapi
+                    // Tanggal Awal/Akhir masih Oktober, sehingga Komisi/Lembur otomatis
+                    // ikut terhitung dari bulan yang salah). Tetap bisa diubah manual
+                    // sesudahnya kalau memang perlu rentang yang tidak penuh 1 bulan.
+                    function hitungTanggalPeriode() {
+                        var bulan = parseInt(document.getElementById('bulan').value, 10);
+                        var tahun = parseInt(document.getElementById('tahun').value, 10);
+                        if (!bulan || !tahun) {
+                            return;
+                        }
+
+                        var akhirBulan = new Date(tahun, bulan, 0).getDate();
+                        document.getElementById('tgl_awal').value = tahun + '-' + duaDigit(bulan) + '-01';
+                        document.getElementById('tgl_akhir').value = tahun + '-' + duaDigit(bulan) + '-' + duaDigit(akhirBulan);
+                        hitungJumlahHariOtomatis();
+                    }
+
                     function ambilParamKehadiran() {
                         var opt = document.getElementById('id_gaji').selectedOptions[0];
                         var idAdmin = opt ? opt.getAttribute('data-id-admin') : '';
@@ -205,6 +228,10 @@
 
                         window.open("{{ route('inventory.gajidetail.rincian-kehadiran') }}?id_admin=" + p.idAdmin + "&tgl_awal=" + p.tglAwal + "&tgl_akhir=" + p.tglAkhir, '_blank');
                     }
+
+                    @if (!old('tgl_awal'))
+                        hitungTanggalPeriode();
+                    @endif
 
                     @if ($preselectIdGaji > 0)
                         hitungGajiPokok();

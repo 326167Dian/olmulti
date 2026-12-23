@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Admin;
 use App\Models\KomisiGlobal;
+use App\Models\Setheader;
 use App\Models\TrkasirDetail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -97,6 +98,40 @@ class InventoryLapkomisiController extends Controller
             'tglAkhir' => $validated['tgl_akhir'],
             'rows' => $rows,
             'total' => $rows->sum('komisi'),
+        ]);
+    }
+
+    /**
+     * Cetak Detail Komisi -- browser-print HTML (sama konvensi dengan cetak()
+     * Slip Gaji/Rincian Kehadiran), dipanggil dari tombol "Cetak" di detail().
+     */
+    public function detailCetak(Request $request)
+    {
+        $this->gate();
+
+        $validated = $request->validate([
+            'id' => 'required|integer|exists:admin,id_admin',
+            'tgl_awal' => 'required|date',
+            'tgl_akhir' => 'required|date',
+        ]);
+
+        $admin = Admin::find($validated['id']);
+
+        $rows = TrkasirDetail::query()
+            ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
+            ->where('trkasir_detail.idadmin', $validated['id'])
+            ->where('trkasir_detail.komisi', '!=', 0)
+            ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
+            ->select('trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi')
+            ->get();
+
+        return view('inventory.lapkomisi.detail-cetak', [
+            'petugas' => $admin->nama_lengkap,
+            'tglAwal' => $validated['tgl_awal'],
+            'tglAkhir' => $validated['tgl_akhir'],
+            'rows' => $rows,
+            'total' => $rows->sum('komisi'),
+            'setheader' => Setheader::first(),
         ]);
     }
 

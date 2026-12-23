@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Seo\SeoManager;
 use Illuminate\Support\Facades\App;
 
 if (! function_exists('tenant_storage_dir')) {
@@ -13,5 +14,13 @@ if (! function_exists('tenant_storage_dir')) {
         $key = App::bound('tenant') ? App::make('tenant')->key : 'shared';
 
         return "tenants/{$key}/{$sub}";
+    }
+}
+
+if (! function_exists('seo')) {
+    /** Akses meta SEO halaman aktif: seo()->for($produk) */
+    function seo(): SeoManager
+    {
+        return app(SeoManager::class);
     }
 }

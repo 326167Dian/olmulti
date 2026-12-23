@@ -48,12 +48,10 @@
                                     <i class="fas fa-print"></i> Print
                                 </a>
                                 <form action="{{ route('inventory.cekdarah.destroy', $row->id_cekdarah) }}"
-                                    method="POST" class="d-inline" id="delete-form-{{ $row->id_cekdarah }}">
+                                    method="POST" class="d-inline" onsubmit="return confirm('Hapus hasil cek darah ini? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-form-{{ $row->id_cekdarah }}', 'hasil cek darah ini')"
-                                        class="btn btn-danger btn-sm">
+                                    <button type="submit" class="btn btn-danger btn-sm">
                                         <i class="fa fa-trash"></i> Hapus
                                     </button>
                                 </form>

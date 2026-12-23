@@ -91,12 +91,10 @@
                                     <td>
                                         <a href="{{ route('inventory.kehadiran.absensi.edit', $row->id_absensi) }}" class="btn btn-warning btn-sm">Edit</a>
                                         <form action="{{ route('inventory.kehadiran.absensi.destroy', $row->id_absensi) }}" method="POST" class="d-inline"
-                                            id="delete-form-absensi-{{ $row->id_absensi }}">
+                                            onsubmit="return confirm('Hapus absensi {{ $row->tanggal->format('d-m-Y') }}? Data yang dihapus tidak dapat dikembalikan.')">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="button"
-                                                onclick="confirmDelete('delete-form-absensi-{{ $row->id_absensi }}', '{{ $row->tanggal->format('d-m-Y') }}')"
-                                                class="btn btn-danger btn-sm">Hapus</button>
+                                            <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                                         </form>
                                     </td>
                                 @endif

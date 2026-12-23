@@ -100,12 +100,10 @@
                                         </a>
                                         <form action="{{ route('inventory.gajidetail.destroy', $row->id_gaji_detail) }}"
                                             method="POST" class="d-inline"
-                                            id="delete-form-gajidetail-{{ $row->id_gaji_detail }}">
+                                            onsubmit="return confirm('Hapus slip gaji {{ $row->periode_text }} - {{ $row->admin->nama_lengkap ?? '' }}? Data yang dihapus tidak dapat dikembalikan.')">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="button"
-                                                onclick="confirmDelete('delete-form-gajidetail-{{ $row->id_gaji_detail }}', '{{ $row->periode_text }} - {{ $row->admin->nama_lengkap ?? '' }}')"
-                                                class="btn btn-danger btn-sm">
+                                            <button type="submit" class="btn btn-danger btn-sm">
                                                 <i class="fa fa-trash"></i> Hapus
                                             </button>
                                         </form>

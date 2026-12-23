@@ -38,12 +38,10 @@
                                 <a href="{{ route('inventory.homecare.show', $row->id_homecare) }}" target="_blank"
                                     class="btn btn-success btn-sm">Cetak</a>
                                 <form action="{{ route('inventory.homecare.destroy', $row->id_homecare) }}" method="POST"
-                                    class="d-inline" id="delete-form-{{ $row->id_homecare }}">
+                                    class="d-inline" onsubmit="return confirm('Hapus data Home Care ini? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-form-{{ $row->id_homecare }}', 'data Home Care ini')"
-                                        class="btn btn-danger btn-sm">Hapus</button>
+                                    <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                                 </form>
                             </td>
                         </tr>

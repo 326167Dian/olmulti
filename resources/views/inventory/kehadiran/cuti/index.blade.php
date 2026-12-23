@@ -100,12 +100,10 @@
                                                 </form>
                                             @endif
                                             <form action="{{ route('inventory.kehadiran.cuti.destroy', $row->id_cuti) }}" method="POST"
-                                                id="delete-form-cuti-{{ $row->id_cuti }}">
+                                                onsubmit="return confirm('Hapus cuti {{ $row->admin->nama_lengkap ?? '' }}? Data yang dihapus tidak dapat dikembalikan.')">
                                                 @csrf
                                                 @method('DELETE')
-                                                <button type="button"
-                                                    onclick="confirmDelete('delete-form-cuti-{{ $row->id_cuti }}', '{{ $row->admin->nama_lengkap ?? '' }}')"
-                                                    class="btn btn-outline-danger btn-sm">Hapus</button>
+                                                <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
                                             </form>
                                         </div>
                                     </td>

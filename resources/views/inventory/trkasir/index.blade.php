@@ -13,6 +13,7 @@
             @if (Auth::guard('admin')->user()?->isPemilik())
                 <a class="btn btn-sm btn-outline-dark mb-3" href="{{ route('inventory.trkasir.undo-deleted.index') }}">Undo Transaksi Terhapus</a>
                 <a class="btn btn-sm btn-outline-secondary mb-3" href="{{ route('inventory.trkasir.item-terhapus.index') }}">Item Penjualan Terhapus</a>
+                <a class="btn btn-sm btn-outline-danger mb-3" href="{{ route('inventory.trkasir.log-stok') }}">Log Perubahan Stok (Semua Sumber)</a>
             @endif
 
             <form action="{{ route('inventory.trkasir.sinkronisasi-stok') }}" method="POST" class="d-inline"
@@ -20,6 +21,7 @@
                 @csrf
                 <button type="submit" class="btn btn-sm btn-success mb-3">SINKRONISASI</button>
             </form>
+            <a class="btn btn-sm btn-outline-success mb-3" href="{{ route('inventory.trkasir.sinkronisasi-stok.riwayat') }}">Riwayat Sinkronisasi</a>
             <span class="text-muted">Klik SINKRONISASI sebelum tutup shift</span>
 
             @if ($komisiGlobalText)

@@ -83,12 +83,10 @@
                                             </form>
                                         @endif
                                         <form action="{{ route('inventory.kehadiran.jadwal.destroy', $row->id_jadwal) }}" method="POST"
-                                            id="delete-form-jadwal-{{ $row->id_jadwal }}">
+                                            onsubmit="return confirm('Hapus jadwal {{ $row->tanggal->format('d-m-Y') }}? Data yang dihapus tidak dapat dikembalikan.')">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="button"
-                                                onclick="confirmDelete('delete-form-jadwal-{{ $row->id_jadwal }}', '{{ $row->tanggal->format('d-m-Y') }}')"
-                                                class="btn btn-outline-danger btn-sm">Hapus</button>
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
                                         </form>
                                     </div>
                                 </td>

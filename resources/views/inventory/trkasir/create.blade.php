@@ -310,6 +310,11 @@
     document.getElementById('tabeldata').addEventListener('input', function(e) {
         if (['diskon1', 'diskon2', 'dp_bayar'].includes(e.target.id)) recalcTotal();
     });
+    // Delegated (bukan addEventListener langsung ke tombolnya) karena #tabeldata diganti
+    // isinya lewat AJAX setiap loadTabelDetail() -- tombol statis akan kehilangan listener-nya.
+    document.getElementById('tabeldata').addEventListener('click', function(e) {
+        if (e.target.id === 'btnJumlahBayarEnter') { recalcTotal(); e.target.blur(); }
+    });
     document.getElementById('redeem_poin').addEventListener('input', recalcTotal);
 
     // --- Item picker: tab Barang ---
@@ -448,12 +453,50 @@
         if (e.key === 'Enter') { e.preventDefault(); document.getElementById('is_bundle').value = this.value.indexOf('BUND') === 0 ? '1' : '0'; resolveItemByCode(this.value); }
     });
     document.getElementById('btnEnterNama').addEventListener('click', function() { resolveItemByName(document.getElementById('nmbrg_dtrkasir').value); });
-    document.getElementById('nmbrg_dtrkasir').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); resolveItemByName(this.value); } });
+
+    // --- Navigasi keyboard (atas/bawah/Enter/Esc) di panel saran Nama Barang ---
+    var panelSelectedIndex = -1;
+    function panelItems() { return document.getElementById('panelNamaBarang').querySelectorAll('.list-group-item'); }
+    function panelVisible() {
+        var panel = document.getElementById('panelNamaBarang');
+        return panel.style.display !== 'none' && panelItems().length > 0;
+    }
+    function panelSetActive(index) {
+        var items = panelItems();
+        panelSelectedIndex = index;
+        items.forEach(function(it, idx) { it.classList.toggle('active', idx === panelSelectedIndex); });
+        if (items[panelSelectedIndex]) items[panelSelectedIndex].scrollIntoView({ block: 'nearest' });
+    }
+
+    document.getElementById('nmbrg_dtrkasir').addEventListener('keydown', function(e) {
+        if (panelVisible() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            var items = panelItems();
+            var next = e.key === 'ArrowDown' ? panelSelectedIndex + 1 : panelSelectedIndex - 1;
+            panelSetActive(Math.max(0, Math.min(next, items.length - 1)));
+            return;
+        }
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            var items = panelItems();
+            if (panelVisible() && panelSelectedIndex >= 0 && items[panelSelectedIndex]) {
+                items[panelSelectedIndex].click();
+            } else {
+                resolveItemByName(this.value);
+            }
+            return;
+        }
+        if (e.key === 'Escape' && panelVisible()) {
+            document.getElementById('panelNamaBarang').style.display = 'none';
+            panelSelectedIndex = -1;
+        }
+    });
 
     var searchDelay = null;
     document.getElementById('nmbrg_dtrkasir').addEventListener('input', function() {
         var input = this, panel = document.getElementById('panelNamaBarang'), keyword = input.value.trim();
         clearTimeout(searchDelay);
+        panelSelectedIndex = -1;
         if (keyword.length < 2) { panel.style.display = 'none'; return; }
         searchDelay = setTimeout(function() {
             var form = new FormData();
@@ -462,16 +505,19 @@
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
                     panel.innerHTML = '';
+                    panelSelectedIndex = -1;
                     if (!data || data.length === 0) { panel.style.display = 'none'; return; }
-                    data.forEach(function(item) {
+                    data.forEach(function(item, idx) {
                         var div = document.createElement('div');
                         div.className = 'list-group-item list-group-item-action';
                         div.style.cursor = 'pointer';
                         div.textContent = item.nm_barang + ' (Stok: ' + item.stok_barang + ' ' + item.sat_barang + ')';
+                        div.addEventListener('mouseenter', function() { panelSetActive(idx); });
                         div.addEventListener('click', function() {
                             document.getElementById('nmbrg_dtrkasir').value = item.nm_barang;
                             document.getElementById('is_bundle').value = '0';
                             panel.style.display = 'none';
+                            panelSelectedIndex = -1;
                             resolveItemById(item.id_barang);
                         });
                         panel.appendChild(div);
@@ -481,7 +527,7 @@
         }, 300);
     });
     document.addEventListener('click', function(e) {
-        if (!e.target.closest('#nmbrg_dtrkasir') && !e.target.closest('#panelNamaBarang')) document.getElementById('panelNamaBarang').style.display = 'none';
+        if (!e.target.closest('#nmbrg_dtrkasir') && !e.target.closest('#panelNamaBarang')) { document.getElementById('panelNamaBarang').style.display = 'none'; panelSelectedIndex = -1; }
     });
 
     // --- Tambah ke Keranjang ---
@@ -740,6 +786,11 @@
 
     document.addEventListener('keydown', function(event) {
         if (event.key === 'F1') { event.preventDefault(); tambahKeranjang(); }
+        if (event.key === 'F2') {
+            event.preventDefault();
+            var dpBayarEl = document.getElementById('dp_bayar');
+            if (dpBayarEl) { dpBayarEl.focus(); dpBayarEl.select(); }
+        }
         if (event.key === 'F3') { event.preventDefault(); simpanTransaksi(); }
     });
 </script>

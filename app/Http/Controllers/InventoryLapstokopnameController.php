@@ -9,6 +9,7 @@ use App\Models\Trbmasuk;
 use App\Models\TrbmasukDetail;
 use App\Models\Trkasir;
 use App\Models\TrkasirDetail;
+use App\Support\StokLogContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -298,7 +299,7 @@ class InventoryLapstokopnameController extends Controller
                     $ttlTrkasir += $hrgTtlChunk;
                 }
 
-                Product::where('id_barang', $row->id_barang)->decrement('stok_barang', $qtyMin);
+                StokLogContext::run('stok_opname_minus', $kode, fn () => Product::where('id_barang', $row->id_barang)->decrement('stok_barang', $qtyMin));
             }
 
             Trkasir::create([
@@ -385,7 +386,7 @@ class InventoryLapstokopnameController extends Controller
                     'waktu' => $waktu,
                 ]);
 
-                Product::where('id_barang', $row->id_barang)->increment('stok_barang', $qtyPlus);
+                StokLogContext::run('stok_opname_plus', $kode, fn () => Product::where('id_barang', $row->id_barang)->increment('stok_barang', $qtyPlus));
 
                 $ttlTrbmasuk += (float) $row->ttl_hrgbrg;
             }

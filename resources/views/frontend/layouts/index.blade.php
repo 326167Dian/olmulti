@@ -8,8 +8,8 @@
     <!-- The above 3 meta tags *must* come first in the head; any other head content must come *after* these tags -->
 
     <link rel="icon" href="{{ asset('storage/' . ($companySetting->logo ?? '')) }}" type="image/png">
-    <title>{{ $companySetting->nama_perusahaan ?? 'Apotek' }} | Belanja Obat & Alkes Online, Diantar ke Rumah</title>
-    <meta name="description" content="{{ \Illuminate\Support\Str::limit(strip_tags($companySetting->deskripsi ?? ''), 155) }}">
+    {{-- Auto SEO: title, description, canonical, Open Graph, schema. Atur via seo()->... di controller --}}
+    <x-seo />
 
     <!-- Google font -->
     <link href="https://fonts.googleapis.com/css?family=Hind:400,700" rel="stylesheet">
@@ -35,6 +35,10 @@
 
     <!-- Custom stlylesheet -->
     <link type="text/css" rel="stylesheet" href="{{ asset('eshop/css/style.css') }}" />
+    {{-- Tema modern (header, kartu produk, tampilan HP). Warna diatur di :root dalam file ini --}}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link type="text/css" rel="stylesheet" href="{{ asset('eshop/css/modern.css') }}?v={{ @filemtime(public_path('eshop/css/modern.css')) }}" />
     @if (config('midtrans.enabled') && config('midtrans.client_key'))
         {{-- Hanya dimuat bila Midtrans diaktifkan (MIDTRANS_ENABLED=true). URL otomatis sandbox/production. --}}
         <script type="text/javascript"
@@ -231,269 +235,119 @@
 
 <body>
     <!-- HEADER -->
-    <header>
-
-        <!-- header -->
-        <div id="header">
+    @php
+        $isHome = request()->routeIs('home-page') || request()->segment(1) == '';
+    @endphp
+    <header class="nx-header">
+        <div class="nx-topbar">
             <div class="container">
-                <div class="pull-left">
-                    <!-- Logo -->
-                    <div class="header-logo">
-                        <a class="logo" href="{{ route('home-page') }}">
-                            <img src="{{ asset('storage/' . ($companySetting->logo ?? '')) }}" alt="">
-                        </a>
-                    </div>
-                    <!-- /Logo -->
-                </div>
-                <div class="pull-right">
-                    <ul class="header-btns">
-                        {{-- Menu akun (My Account, History Pemesanan, History Cek Darah, Logout)
-                             sengaja tampil di desktop DAN mobile -- ini satu-satunya jalan ke
-                             menu-menu tersebut di storefront. Jangan disembunyikan di mobile. --}}
-                        <!-- Account -->
-                        <li class="header-account dropdown default-dropdown" style="margin-left: 15px;">
-                            @if (Auth::check())
-                                <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button"
-                                    aria-expanded="false">
-                                    <div class="header-btns-icon">
-                                        <i class="fa fa-user-o"></i>
-                                    </div>
-                                    <strong class="text-uppercase">My Account <i class="fa fa-caret-down"></i></strong>
-                                </a>
-                                <a class="text-uppercase">{{ explode(' ', Auth::user()->name)[0] }}</a>
-                                <ul class="dropdown-menu custom-menu list-unstyled">
-                                    <li>
-                                        <a href="{{ route('customer.akun', ['id' => Auth::user()->id]) }}">
-                                            <i class="fa fa-user-o me-2"></i> My Account
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a href="{{ route('order.history') }}">
-                                            <i class="fa fa-shopping-cart me-2"></i> History Pemesanan
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a href="{{ route('customer.cekdarah.index') }}">
-                                            <i class="fa fa-heartbeat me-2"></i> History Cek Darah
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a href="{{ route('customer.testimoni.form') }}">
-                                            <i class="fa fa-comment-o me-2"></i> Tulis Testimoni
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a href="#"
-                                            onclick="event.preventDefault(); document.getElementById('logoutForm').submit();">
-                                            <i class="fa fa-unlock-alt me-2"></i> Logout
-                                        </a>
-                                    </li>
-                                </ul>
-                                <form id="logoutForm" action="{{ route('logout') }}" method="POST" class="d-none">
-                                    @csrf
-                                </form>
-                            @else
-                                <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button"
-                                    aria-expanded="false">
-                                    <div class="header-btns-icon">
-                                        <i class="fa fa-user-o"></i>
-                                    </div>
-                                    <strong class="text-uppercase">Daftar / Masuk <i
-                                            class="fa fa-caret-down"></i></strong>
-                                </a>
-                                <ul class="dropdown-menu custom-menu list-unstyled">
-                                    <li>
-                                        <a href="{{ route('login.form') }}">
-                                            <i class="fa fa-unlock-alt"></i> Daftar / Masuk
-                                        </a>
-                                    </li>
-                                </ul>
-                            @endif
-                        </li>
-                        <!-- /Account -->
+                <span><i class="fa fa-map-marker"></i> {{ \Illuminate\Support\Str::limit(strip_tags($companySetting->alamat ?? ''), 80) }}</span>
+                <span><i class="fa fa-whatsapp"></i> Konsultasi apoteker: <a href="#" onclick="event.preventDefault(); openWhatsApp();">{{ $companySetting->telepon ?? '' }}</a></span>
+            </div>
+        </div>
+        <div class="container">
+            <div class="nx-head-row">
+                <a class="nx-logo" href="{{ route('home-page') }}" aria-label="{{ $companySetting->nama_perusahaan ?? 'Beranda' }}">
+                    <img src="{{ asset('storage/' . ($companySetting->logo ?? '')) }}" alt="{{ $companySetting->nama_perusahaan ?? '' }}">
+                </a>
 
-                        <!-- Cart -->
-                        <li class="header-cart dropdown default-dropdown">
-                            <a class="dropdown-toggle" data-toggle="dropdown" aria-expanded="true">
-                                <div class="header-btns-icon">
-                                    <a href="{{ route('order.cart') }}">
-                                        <i class="fa fa-shopping-cart"></i>
-                                        <span class="qty">{{ $cartCount }}</span>
-                                    </a>
-                                </div>
-                                <strong class="text-uppercase">Keranjang:</strong>
-                                <br>
-                                <span style="font-size: 12px">Rp. {{ number_format($cartTotal, 0, ',', '.') }}</span>
-                            </a>
-                        </li>
-                        <!-- /Cart -->
-
-                        <!-- Mobile nav toggle-->
-                        <li class="nav-toggle">
-                            <button class="nav-toggle-btn main-btn icon-btn">
-                                <i class="fa fa-bars"></i>
-                            </button>
-                            <strong class="text-uppercase">Menu Obat</strong>
-                        </li>
-                        <!-- / Mobile nav toggle -->
-                    </ul>
-                </div>
-
-                <!-- Search (mobile only) -->
-                <div class="mobile-search-bar">
-                    <form action="{{ route('produk.search') }}" method="GET">
-                        <input type="text" name="q" value="{{ request('q') }}"
-                            placeholder="Cari obat atau produk kesehatan">
-                        <button type="submit"><i class="fa fa-search"></i></button>
+                <div class="nx-search">
+                    <form action="{{ route('produk.search') }}" method="GET" role="search">
+                        <i class="fa fa-search"></i>
+                        <input type="text" name="q" value="{{ request('q') }}" placeholder="Cari obat, vitamin, atau produk kesehatan" aria-label="Cari produk">
+                        <button type="submit">Cari</button>
                     </form>
                 </div>
-                <!-- /Search -->
+
+                <div class="nx-actions">
+                    {{-- Menu akun (My Account, History Pemesanan, History Cek Darah, Testimoni, Logout)
+                         tampil di desktop DAN HP -- satu-satunya jalan ke menu-menu tersebut. --}}
+                    @if (Auth::check())
+                        <div class="nx-account dropdown">
+                            <a href="#" class="nx-account-toggle dropdown-toggle" data-toggle="dropdown" role="button" aria-expanded="false" title="Akun saya">
+                                <span class="nx-icon-btn"><i class="fa fa-user-o"></i></span>
+                                <span class="nx-hello-text">Hai,<b>{{ explode(' ', Auth::user()->name)[0] }}</b></span>
+                            </a>
+                            <ul class="dropdown-menu list-unstyled">
+                                <li class="nx-hello">Halo, <b>{{ explode(' ', Auth::user()->name)[0] }}</b></li>
+                                <li><a href="{{ route('customer.akun', ['id' => Auth::user()->id]) }}"><i class="fa fa-user-o"></i> Akun Saya</a></li>
+                                <li><a href="{{ route('order.history') }}"><i class="fa fa-shopping-cart"></i> History Pemesanan</a></li>
+                                <li><a href="{{ route('customer.cekdarah.index') }}"><i class="fa fa-heartbeat"></i> History Cek Darah</a></li>
+                                <li><a href="{{ route('customer.testimoni.form') }}"><i class="fa fa-comment-o"></i> Tulis Testimoni</a></li>
+                                <li><a href="#" onclick="event.preventDefault(); document.getElementById('logoutForm').submit();"><i class="fa fa-unlock-alt"></i> Logout</a></li>
+                            </ul>
+                            <form id="logoutForm" action="{{ route('logout') }}" method="POST" style="display:none">@csrf</form>
+                        </div>
+                    @endif
+
+                    <a href="{{ route('order.cart') }}" class="nx-icon-btn" title="Keranjang">
+                        <i class="fa fa-shopping-cart"></i>
+                        @if ($cartCount > 0)<span class="nx-badge">{{ $cartCount }}</span>@endif
+                    </a>
+                    <span class="nx-cart-total">Keranjang<b>Rp{{ number_format($cartTotal, 0, ',', '.') }}</b></span>
+
+                    @guest
+                        <a href="{{ route('login.form') }}" class="nx-login-btn">Masuk</a>
+                    @endguest
+                </div>
             </div>
-            <!-- header -->
         </div>
-        <!-- container -->
+
+        <nav class="nx-nav {{ $isHome ? 'nx-nav-home' : '' }}" aria-label="Menu dan kategori">
+            <div class="container">
+                <a href="{{ route('home-page') }}" class="nx-menu-link {{ request()->routeIs('home-page') ? 'active' : '' }}">Beranda</a>
+                <a href="{{ route('produk.all') }}" class="nx-menu-link {{ request()->routeIs('produk.all') ? 'active' : '' }}">Semua Produk</a>
+                <a href="{{ route('video-edukasi.all') }}" class="nx-menu-link {{ request()->routeIs('video-edukasi.all', 'video-edukasi.show') ? 'active' : '' }}">Video Edukasi</a>
+                <a href="{{ route('artikel.all') }}" class="nx-menu-link {{ request()->routeIs('artikel.all', 'article.show') ? 'active' : '' }}">Artikel</a>
+                <span class="nx-sep"></span>
+                @foreach ($kategori as $item)
+                    <a href="{{ route('produk.kategori', ['id' => $item->id]) }}"
+                        class="nx-cat {{ request()->routeIs('produk.kategori') && (string) request()->route('id') === (string) $item->id ? 'active' : '' }}">{{ \Illuminate\Support\Str::title(\Illuminate\Support\Str::lower($item->name)) }}</a>
+                @endforeach
+            </div>
+        </nav>
     </header>
     <!-- /HEADER -->
-
-    <!-- NAVIGATION -->
-    <div id="navigation">
-        <!-- container -->
-        <div class="container">
-            <div id="responsive-nav">
-                @if (request()->segment(1) == '' || request()->segment(1) == 'home-page')
-                    <!-- category nav -->
-                    <div class="category-nav">
-                        <span class="category-header" onclick="toggleKategoriList()" style="cursor: pointer;">
-                            Kategori <i class="fa fa-list"></i>
-                        </span>
-                        <ul class="category-list" id="kategori-list">
-                            @foreach ($kategori as $item)
-                                <li>
-                                    <a
-                                        href="{{ route('produk.kategori', ['id' => $item->id]) }}">{{ $item->name }}</a>
-                                </li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @else
-                    <div class="category-nav show-on-click">
-                        <span class="category-header">Kategori <i class="fa fa-list"></i></span>
-                        <ul class="category-list">
-                            @foreach ($kategori as $item)
-                                <li>
-                                    <a
-                                        href="{{ route('produk.kategori', ['id' => $item->id]) }}">{{ $item->name }}</a>
-                                </li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-                <!-- /category nav -->
-
-                <!-- menu nav -->
-                <div class="menu-nav">
-                    <span class="menu-header">Menu <i class="fa fa-bars"></i></span>
-                    <ul class="menu-list">
-                        <li>
-                            <a href="{{ route('home-page') }}"
-                                class="{{ request()->routeIs('home-page') ? 'active' : '' }}">
-                                Home
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('produk.all') }}"
-                                class="{{ request()->routeIs('produk.all') ? 'active' : '' }}">
-                                Cari Produk
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('video-edukasi.all') }}"
-                                class="{{ request()->routeIs('video-edukasi.all', 'video-edukasi.show') ? 'active' : '' }}">
-                                Video Edukasi
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ route('artikel.all') }}"
-                                class="{{ request()->routeIs('artikel.all', 'article.show') ? 'active' : '' }}">
-                                Artikel
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <!-- menu nav -->
-            </div>
-        </div>
-        <!-- /container -->
-    </div>
-    <!-- /NAVIGATION -->
 
     @yield('content')
 
     <!-- FOOTER -->
-    <footer id="footer" class="section section-grey">
+    @php
+        $website = $companySetting->website ?? null;
+        if ($website && !\Illuminate\Support\Str::startsWith($website, ['http://', 'https://'])) {
+            $website = 'https://' . $website;
+        }
+    @endphp
+    <footer class="nx-footer">
         <div class="container">
-            <h3 class="text-center">Tentang Kami</h3>
-
-            <hr>
-            <div class="row">
-                <!-- Kolom Kiri: Peta Lokasi -->
-                <div class="col-md-6 mb-5 mb-md-0" style="padding-bottom: 15px;">
-                    <div class="map-responsive shadow rounded overflow-hidden mb-5 pb-3" style="min-height: 250px;">
-                        {!! $companySetting->peta_lokasi ?? 'Peta lokasi tidak tersedia.' !!}
-                    </div>
+            <div class="nx-foot-grid">
+                <div>
+                    <span class="nx-flogo"><img src="{{ asset('storage/' . ($companySetting->logo ?? '')) }}" alt="Logo"></span>
+                    <h4>{{ $companySetting->nama_perusahaan ?? 'Nama Apotek' }}</h4>
+                    <p>{{ $companySetting->deskripsi ?? '' }}</p>
                 </div>
-
-                <!-- Kolom Kanan: Info Apotek -->
-                <div class="col-md-6 mb-4 d-flex flex-column justify-content-between"
-                    style="min-height: 250px; padding-bottom: 2rem;">
-                    <div>
-                        <h2 class="mb-0 font-weight-bold text-dark" style="line-height: 1;">
-                            {{ $companySetting->nama_perusahaan ?? 'Nama Apotek' }}
-                        </h2>
-
-                        <p class="text-muted mb-3" style="text-align: justify;">
-                            {{ $companySetting->deskripsi ?? 'Deskripsi apotek belum tersedia.' }}
-                        </p>
-
-                        <ul class="list-unstyled mb-3 text-dark">
-                            <li class="mb-2">
-                                <i class="fas fa-map-marker-alt mr-2 text-secondary"></i>
-                                {{ $companySetting->alamat ?? 'Alamat belum diatur' }}
-                            </li>
-                            <li class="mb-2">
-                                <i class="fas fa-phone-alt mr-2 text-secondary"></i>
-                                {{ $companySetting->telepon ?? '-' }}
-                            </li>
-                            <li class="mb-2">
-                                <i class="fas fa-envelope mr-2 text-secondary"></i>
-                                {{ $companySetting->email ?? '-' }}
-                            </li>
-                            <li class="mb-2">
-                                @php
-                                    $website = $companySetting->website ?? null;
-                                    if ($website && !Str::startsWith($website, ['http://', 'https://'])) {
-                                        $website = 'https://' . $website;
-                                    }
-                                @endphp
-                                <a href="{{ $website }}" target="_blank">
-                                    <i class="fas fa-globe fa-lg"></i>
-                                    {{ $companySetting->website ?? '-' }}
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
-
-                    <!-- Logo di kanan bawah -->
-                    <div class="text-right mt-auto">
-                        <img src="{{ asset('storage/' . ($companySetting->logo ?? '')) }}" alt="Logo"
-                            style="height: 100px; width: auto; object-fit: contain;">
-                    </div>
+                <div>
+                    <h4>Hubungi Kami</h4>
+                    <ul>
+                        <li><i class="fa fa-map-marker"></i> {{ strip_tags($companySetting->alamat ?? 'Alamat belum diatur') }}</li>
+                        <li><i class="fa fa-whatsapp"></i> <a href="#" onclick="event.preventDefault(); openWhatsApp();">{{ $companySetting->telepon ?? '-' }}</a></li>
+                        @if (!empty($companySetting->email))<li><i class="fa fa-envelope-o"></i> {{ $companySetting->email }}</li>@endif
+                        @if ($website)<li><i class="fa fa-globe"></i> <a href="{{ $website }}" target="_blank" rel="noopener">{{ $companySetting->website }}</a></li>@endif
+                    </ul>
+                    <h4 style="margin-top:18px">Belanja</h4>
+                    <ul>
+                        <li><a href="{{ route('produk.all') }}">Semua Produk</a></li>
+                        <li><a href="{{ route('artikel.all') }}">Artikel Kesehatan</a></li>
+                        <li><a href="{{ route('video-edukasi.all') }}">Video Edukasi</a></li>
+                        <li><a href="{{ route('testimoni.all') }}">Testimoni Pelanggan</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4>Lokasi</h4>
+                    <div class="nx-map">{!! $companySetting->peta_lokasi ?? '' !!}</div>
                 </div>
             </div>
-
-            <div class="text-center footer-copyright mt-4">
-                &copy; {{ date('Y') }} {{ $companySetting->nama_perusahaan ?? '' }}. All rights reserved | MYSIFA E-COMMERCE
-            </div>
+            <div class="nx-copy">&copy; {{ date('Y') }} {{ $companySetting->nama_perusahaan ?? '' }} · MYSIFA E-COMMERCE</div>
         </div>
     </footer>
 
@@ -532,19 +386,26 @@
     </script>
 
     <!-- BOTTOM NAV (mobile only) -->
+    @php
+        $waResepNav = preg_replace('/\D+/', '', $companySetting->telepon ?? '');
+        if (\Illuminate\Support\Str::startsWith($waResepNav, '0')) {
+            $waResepNav = '62' . substr($waResepNav, 1);
+        }
+        $waResepText = 'Halo ' . ($companySetting->nama_perusahaan ?? 'Apotek') . ', saya ingin menebus resep dokter. Foto resep saya kirim di sini.';
+    @endphp
     <nav class="app-bottom-nav">
         <a href="{{ route('home-page') }}" class="item {{ request()->routeIs('home-page') ? 'active' : '' }}">
             <i class="fa fa-home"></i>
             <span>Beranda</span>
         </a>
         <a href="{{ route('produk.all') }}" class="item {{ request()->routeIs('produk.*') ? 'active' : '' }}">
-            <i class="fa fa-search"></i>
+            <i class="fa fa-th-large"></i>
             <span>Produk</span>
         </a>
-        <a href="{{ route('artikel.all') }}"
-            class="item {{ request()->routeIs('artikel.*', 'article.show') ? 'active' : '' }}">
+        <a href="https://wa.me/{{ $waResepNav }}?text={{ rawurlencode($waResepText) }}" target="_blank" rel="noopener"
+            class="item item-resep" onclick="if (window.fbq) fbq('track', 'Contact');">
             <i class="fa fa-file-text-o"></i>
-            <span>Artikel</span>
+            <span>Kirim Resep</span>
         </a>
         <a href="{{ route('order.cart') }}" class="item {{ request()->routeIs('order.cart') ? 'active' : '' }}">
             <i class="fa fa-shopping-cart">
@@ -554,11 +415,18 @@
             </i>
             <span>Keranjang</span>
         </a>
-        <a href="{{ route('testimoni.all') }}"
-            class="item {{ request()->routeIs('testimoni.*', 'customer.testimoni.*') ? 'active' : '' }}">
-            <i class="fa fa-comment-o"></i>
-            <span>Testimoni</span>
-        </a>
+        @auth
+            <a href="{{ route('customer.akun', ['id' => Auth::user()->id]) }}"
+                class="item {{ request()->routeIs('customer.*', 'order.history') ? 'active' : '' }}">
+                <i class="fa fa-user-o"></i>
+                <span>Akun</span>
+            </a>
+        @else
+            <a href="{{ route('login.form') }}" class="item {{ request()->routeIs('login.form') ? 'active' : '' }}">
+                <i class="fa fa-sign-in"></i>
+                <span>Masuk</span>
+            </a>
+        @endauth
     </nav>
     <!-- /BOTTOM NAV -->
 

@@ -71,12 +71,10 @@
                                 <a href="{{ route('inventory.swamedikasi.edit', $row->id) }}"
                                     class="btn btn-warning btn-sm">Edit</a>
                                 <form action="{{ route('inventory.swamedikasi.destroy', $row->id) }}" method="POST"
-                                    class="d-inline" id="delete-form-{{ $row->id }}">
+                                    class="d-inline" onsubmit="return confirm('Hapus riwayat swamedikasi ini? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-form-{{ $row->id }}', 'riwayat swamedikasi ini')"
-                                        class="btn btn-danger btn-sm">Hapus</button>
+                                    <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                                 </form>
                             </td>
                         </tr>

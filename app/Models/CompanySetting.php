@@ -22,6 +22,7 @@ class CompanySetting extends Model
         'peta_lokasi',
         'catatan',
         'komisi_reseller',
+        'omzet_minimal_komisi',
         'kehadiran_lat',
         'kehadiran_lng',
         'kehadiran_radius',

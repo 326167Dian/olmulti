@@ -38,12 +38,10 @@
                                 <a href="{{ route('inventory.cpp.show', $row->id_cpp) }}" target="_blank"
                                     class="btn btn-success btn-sm">Cetak</a>
                                 <form action="{{ route('inventory.cpp.destroy', $row->id_cpp) }}" method="POST"
-                                    class="d-inline" id="delete-form-{{ $row->id_cpp }}">
+                                    class="d-inline" onsubmit="return confirm('Hapus data CPP ini? Data yang dihapus tidak dapat dikembalikan.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="button"
-                                        onclick="confirmDelete('delete-form-{{ $row->id_cpp }}', 'data CPP ini')"
-                                        class="btn btn-danger btn-sm">Hapus</button>
+                                    <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                                 </form>
                             </td>
                         </tr>

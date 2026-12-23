@@ -45,14 +45,6 @@
                         <label>No Faktur</label>
                         <textarea class="form-control" id="ket_trbmasuk" rows="2">{{ $trbmasuk?->ket_trbmasuk ?? '' }}</textarea>
                     </div>
-                    <div class="form-group">
-                        <label>Cara Bayar</label>
-                        <select class="form-control" id="carabayar">
-                            <option value="KREDIT" {{ ($trbmasuk?->carabayar ?? 'KREDIT') === 'KREDIT' ? 'selected' : '' }}>KREDIT</option>
-                            <option value="LUNAS" {{ ($trbmasuk?->carabayar ?? '') === 'LUNAS' ? 'selected' : '' }}>TUNAI</option>
-                            <option value="KONSINYASI" {{ ($trbmasuk?->carabayar ?? '') === 'KONSINYASI' ? 'selected' : '' }}>KONSINYASI</option>
-                        </select>
-                    </div>
                     <div class="form-group" id="groupJatuhTempo">
                         <label>Jatuh Tempo</label>
                         <input type="date" class="form-control" id="jatuhtempo" value="{{ $trbmasuk?->jatuhtempo ?? '' }}">
@@ -207,16 +199,7 @@
             .then(function(html) { $('#tabeldata').html(html); });
     }
 
-    document.addEventListener('DOMContentLoaded', function() {
-        loadTabelDetail();
-        toggleJatuhTempo();
-    });
-
-    document.getElementById('carabayar').addEventListener('change', toggleJatuhTempo);
-    function toggleJatuhTempo() {
-        document.getElementById('groupJatuhTempo').style.display =
-            document.getElementById('carabayar').value === 'LUNAS' ? 'none' : '';
-    }
+    document.addEventListener('DOMContentLoaded', loadTabelDetail);
 
     // --- Modal Supplier ---
     var supplierData = @json($supplierList ?? []);
@@ -332,8 +315,44 @@
     document.getElementById('btnEnterNama').addEventListener('click', function() {
         resolveItemByName(document.getElementById('nmbrg_dtrbmasuk').value);
     });
+
+    // --- Navigasi keyboard (atas/bawah/Enter/Esc) di panel saran Nama Barang, sama
+    // seperti trkasir/create.blade.php -- supaya memilih item tidak harus pakai mouse.
+    var panelSelectedIndex = -1;
+    function panelItems() { return document.getElementById('panelNamaBarang').querySelectorAll('.list-group-item'); }
+    function panelVisible() {
+        var panel = document.getElementById('panelNamaBarang');
+        return panel.style.display !== 'none' && panelItems().length > 0;
+    }
+    function panelSetActive(index) {
+        var items = panelItems();
+        panelSelectedIndex = index;
+        items.forEach(function(it, idx) { it.classList.toggle('active', idx === panelSelectedIndex); });
+        if (items[panelSelectedIndex]) items[panelSelectedIndex].scrollIntoView({ block: 'nearest' });
+    }
+
     document.getElementById('nmbrg_dtrbmasuk').addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') { e.preventDefault(); resolveItemByName(this.value); }
+        if (panelVisible() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            var items = panelItems();
+            var next = e.key === 'ArrowDown' ? panelSelectedIndex + 1 : panelSelectedIndex - 1;
+            panelSetActive(Math.max(0, Math.min(next, items.length - 1)));
+            return;
+        }
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            var items = panelItems();
+            if (panelVisible() && panelSelectedIndex >= 0 && items[panelSelectedIndex]) {
+                items[panelSelectedIndex].click();
+            } else {
+                resolveItemByName(this.value);
+            }
+            return;
+        }
+        if (e.key === 'Escape' && panelVisible()) {
+            document.getElementById('panelNamaBarang').style.display = 'none';
+            panelSelectedIndex = -1;
+        }
     });
 
     // --- Typeahead nama barang ---
@@ -343,6 +362,7 @@
         var panel = document.getElementById('panelNamaBarang');
         var keyword = input.value.trim();
         clearTimeout(searchDelay);
+        panelSelectedIndex = -1;
         if (keyword.length < 2) { panel.style.display = 'none'; return; }
         searchDelay = setTimeout(function() {
             var form = new FormData();
@@ -355,15 +375,18 @@
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
                     panel.innerHTML = '';
+                    panelSelectedIndex = -1;
                     if (!data || data.length === 0) { panel.style.display = 'none'; return; }
-                    data.forEach(function(item) {
+                    data.forEach(function(item, idx) {
                         var div = document.createElement('div');
                         div.className = 'list-group-item list-group-item-action';
                         div.style.cursor = 'pointer';
                         div.textContent = item.nm_barang + ' (Stok: ' + item.stok_barang + ' ' + item.sat_barang + ')';
+                        div.addEventListener('mouseenter', function() { panelSetActive(idx); });
                         div.addEventListener('click', function() {
                             document.getElementById('nmbrg_dtrbmasuk').value = item.nm_barang;
                             panel.style.display = 'none';
+                            panelSelectedIndex = -1;
                             resolveItemById(item.id_barang);
                         });
                         panel.appendChild(div);
@@ -375,6 +398,7 @@
     document.addEventListener('click', function(e) {
         if (!e.target.closest('#nmbrg_dtrbmasuk') && !e.target.closest('#panelNamaBarang')) {
             document.getElementById('panelNamaBarang').style.display = 'none';
+            panelSelectedIndex = -1;
         }
     });
 
@@ -432,6 +456,9 @@
         var nmSupplier = document.getElementById('nm_supplier').value;
         if (nmSupplier === '') { alert('Belum ada data supplier'); return; }
 
+        var carabayarEl = document.getElementById('carabayar');
+        if (!carabayarEl) { alert('Tabel item belum selesai dimuat, coba lagi sebentar.'); return; }
+
         var isEdit = document.getElementById('id_trbmasuk').value !== '';
         var url = isEdit ?
             "{{ $trbmasuk ? route('inventory.trbmasukpbf.update', $trbmasuk->id_trbmasuk) : '' }}" :
@@ -447,11 +474,11 @@
         form.append('tlp_supplier', document.getElementById('tlp_supplier').value);
         form.append('alamat_trbmasuk', document.getElementById('alamat_trbmasuk').value);
         form.append('ket_trbmasuk', document.getElementById('ket_trbmasuk').value);
-        form.append('carabayar', document.getElementById('carabayar').value);
+        form.append('carabayar', carabayarEl.value);
         form.append('jatuhtempo', document.getElementById('jatuhtempo').value || '');
-        form.append('ttl_trbmasuk', '0');
-        form.append('dp_bayar', '0');
-        form.append('sisa_bayar', '0');
+        form.append('ttl_trbmasuk', (document.getElementById('ttl_trkasir').value || '0').replace(/\./g, ''));
+        form.append('dp_bayar', (document.getElementById('diskon_faktur_nominal').value || '0').replace(/\./g, ''));
+        form.append('sisa_bayar', (document.getElementById('sisa_bayar').value || '0').replace(/\./g, ''));
 
         fetch(url, { method: 'POST', body: form })
             .then(function(res) {
