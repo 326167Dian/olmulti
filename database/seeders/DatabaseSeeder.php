@@ -2,24 +2,19 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * Tidak ada seed data: akun admin/staf tiap apotek dibuat lewat alur
+     * aplikasi sendiri, bukan data dummy. Sebelumnya di sini ada
+     * User::factory()->create(...) peninggalan scaffold Laravel bawaan, tapi
+     * model User (akun customer e-commerce, bukan staf) tidak punya
+     * HasFactory/factory class, jadi "tenant:migrate --seed" selalu gagal.
      */
     public function run(): void
     {
-
-        User::factory()->create([
-            'name' => 'Administrator',
-            'email' => 'admin@example.com',
-            'password' => Hash::make('123'),
-            'status' => 'active'
-        ]);
+        //
     }
 }
