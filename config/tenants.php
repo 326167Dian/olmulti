@@ -30,6 +30,14 @@ $tenants = [
         'password' => env('TENANT_PEMUDAFARMA_PASSWORD'),
     ],
 
+        'apotekerhesti.mysifafast.my.id' => [
+        'key' => 'apotekerhesti',
+        'name' => 'Apotek Hesti',
+        'database' => env('TENANT_APOTEKERHESTI_DATABASE'),
+        'username' => env('TENANT_APOTEKERHESTI_USERNAME'),
+        'password' => env('TENANT_APOTEKERHESTI_PASSWORD'),
+    ],
+
 ];
 
 // Tenant contoh untuk development lokal (hosts file: 127.0.0.1 apotek1.mysifa.test).
