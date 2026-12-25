@@ -59,6 +59,14 @@ $tenants = [
         'username' => env('TENANT_HANAFARMA_USERNAME'),
         'password' => env('TENANT_HANAFARMA_PASSWORD'),
     ],
+    
+        'fanifarma.mysifafast.my.id' => [
+        'key' => 'fanifarma',
+        'name' => 'Apotek Fani Farma',
+        'database' => env('TENANT_FANIFARMA_DATABASE'),
+        'username' => env('TENANT_FANIFARMA_USERNAME'),
+        'password' => env('TENANT_FANIFARMA_PASSWORD'),
+    ],
 
 ];
 
