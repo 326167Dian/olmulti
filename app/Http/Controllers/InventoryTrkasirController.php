@@ -2251,17 +2251,14 @@ class InventoryTrkasirController extends Controller
         $pdf->SetLineWidth(0.05);
         $pdf->Line(0.7, 5.2, 20.5, 5.2);
         $pdf->Line(0.7, 5.8, 20.5, 5.8);
-        $pdf->Line(0.7, 9.5, 20.5, 9.5);
-        $pdf->Line(0.7, 5.2, 0.7, 9.5);
-        $pdf->Line(1.5, 5.2, 1.5, 9.5);
-        $pdf->Line(8, 5.2, 8, 9.5);
-        $pdf->Line(10.7, 5.2, 10.7, 9.5);
-        $pdf->Line(9.3, 5.2, 9.3, 9.5);
-        $pdf->Line(12.8, 5.2, 12.8, 9.5);
-        $pdf->Line(14.5, 5.2, 14.5, 9.5);
-        $pdf->Line(16.7, 5.2, 16.7, 9.5);
-        $pdf->Line(18.5, 5.2, 18.5, 9.5);
-        $pdf->Line(20.5, 5.2, 20.5, 9.5);
+
+        // Garis kolom header digambar sekarang; garis kolom badan tabel dan
+        // garis bawahnya baru digambar setelah semua baris item dicetak,
+        // karena tingginya tergantung jumlah item (lihat $kolomX di bawah).
+        $kolomX = [0.7, 1.5, 8, 9.3, 10.7, 12.8, 14.5, 16.7, 18.5, 20.5];
+        foreach ($kolomX as $x) {
+            $pdf->Line($x, 5.2, $x, 5.8);
+        }
 
         $pdf->Ln(0.1);
         $pdf->SetX(0.5);
@@ -2389,7 +2386,24 @@ class InventoryTrkasirController extends Controller
         $gt = (float) $detailRows->sum('hrgttl_dtrkasir');
         $subtotal = $this->formatRupiah($gt);
 
-        $pdf->SetY(9.6);
+        // Tinggi tabel mengikuti baris item yang benar-benar dicetak (minimal
+        // sama seperti sebelumnya, 9.5cm, supaya tabel pendek tetap terlihat
+        // proporsional), baru di titik itu garis kolom & footer digambar.
+        $tableBottom = max(9.5, $pdf->GetY() + 0.05);
+        foreach ($kolomX as $x) {
+            $pdf->Line($x, 5.8, $x, $tableBottom);
+        }
+        $pdf->Line(0.7, $tableBottom, 20.5, $tableBottom);
+
+        // Footer (terbilang/catatan/ttd) butuh sekitar 3.2cm; kalau tabel
+        // item sampai mepet batas halaman, lanjutkan footer di halaman baru
+        // supaya tidak terpotong atau tertimpa.
+        if ($tableBottom + 3.2 > 28.5) {
+            $pdf->AddPage();
+            $pdf->SetY(1);
+        } else {
+            $pdf->SetY($tableBottom + 0.1);
+        }
         $pdf->SetX(0.6);
         $pdf->SetFont('Arial', '', 9);
         $pdf->Cell(8, 0.3, 'Terbilang :', 0, 0, 'L');
