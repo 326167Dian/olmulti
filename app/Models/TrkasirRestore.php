@@ -43,6 +43,7 @@ class TrkasirRestore extends Model
         'hrgjual_dtrkasir',
         'hrgttl_dtrkasir',
         'disc',
+        'disc_nominal',
         'resep',
         'modal',
         'profit',

@@ -113,8 +113,13 @@
                         <input type="text" class="form-control" id="hrgjual_dtrkasir">
                     </div>
                     <div class="form-group">
-                        <label>Diskon (%)</label>
+                        <label>Diskon Item Ini (%)</label>
                         <input type="number" class="form-control" id="disc" value="0" min="0" max="100">
+                    </div>
+                    <div class="form-group">
+                        <label>Diskon Item Ini (Rp)</label>
+                        <input type="number" class="form-control" id="disc_nominal" value="0" min="0">
+                        <small class="form-text text-muted">Keduanya hanya berlaku untuk barang ini (boleh diisi sekaligus). Belum didukung untuk bundle.</small>
                     </div>
                     <div class="form-group">
                         <label>Resep</label>
@@ -542,6 +547,7 @@
         form.append('sat_dtrkasir', document.getElementById('sat_dtrkasir').value);
         form.append('hrgjual_dtrkasir', parseAngka(document.getElementById('hrgjual_dtrkasir').value));
         form.append('disc', document.getElementById('disc').value || 0);
+        form.append('disc_nominal', parseAngka(document.getElementById('disc_nominal').value));
         form.append('resep', document.getElementById('resep').value);
         form.append('tipe', document.getElementById('jenistx').value);
         form.append('no_batch', document.getElementById('no_batch').value || '');
@@ -555,6 +561,7 @@
                 ['id_barang', 'kd_barang', 'nmbrg_dtrkasir', 'qty_dtrkasir', 'sat_dtrkasir', 'hrgjual_dtrkasir', 'stok_barang', 'stok_barang_display', 'no_batch', 'exp_date_display']
                     .forEach(function(id) { document.getElementById(id).value = ''; });
                 document.getElementById('disc').value = 0;
+                document.getElementById('disc_nominal').value = 0;
                 document.getElementById('resep').value = 'TIDAK';
                 loadTabelDetail();
             });

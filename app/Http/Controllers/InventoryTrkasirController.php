@@ -861,6 +861,7 @@ class InventoryTrkasirController extends Controller
                     'sat_dtrkasir' => $item->sat_dtrkasir,
                     'hrgjual_dtrkasir' => $item->hrgjual_dtrkasir,
                     'disc' => $item->disc ?? 0,
+                    'disc_nominal' => $item->disc_nominal ?? 0,
                     'modal' => $item->modal ?? 0,
                     'profit' => $item->profit ?? 0,
                     'hrgttl_dtrkasir' => $item->hrgttl_dtrkasir,
@@ -977,6 +978,9 @@ class InventoryTrkasirController extends Controller
             'sat_dtrkasir' => 'required|string|max:30',
             'hrgjual_dtrkasir' => 'required|numeric|min:0',
             'disc' => 'nullable|numeric|min:0|max:100',
+            // disc_nominal: potongan Rp per unit, terpisah dari disc (%) -- lihat
+            // tambahBarang()/tambahBundle(). Keduanya boleh diisi sekaligus.
+            'disc_nominal' => 'nullable|numeric|min:0',
             'resep' => 'nullable|in:YA,TIDAK',
             'tipe' => 'required|integer|min:1|max:3',
             // no_batch: dari #ModalBatch (cari-batch, mengikuti batch_serverside.php) atau
@@ -993,14 +997,20 @@ class InventoryTrkasirController extends Controller
         $this->guardTransaksiMasihDraft($validated['kd_trkasir'], $admin);
         $petugas = $this->resolvePetugasPelayanan($validated['id_user'] ?? null, $admin);
         $disc = $validated['disc'] ?? 0;
+        $discNominal = $validated['disc_nominal'] ?? 0;
         $resep = $validated['resep'] ?? 'TIDAK';
         $isBundle = str_starts_with($validated['kd_barang'], 'BUND');
 
-        DB::transaction(function () use ($validated, $admin, $petugas, $disc, $resep, $isBundle) {
+        // Diskon nominal (Rp) per unit belum didukung untuk bundle -- komponennya lebih
+        // dari satu barang dengan harga berbeda-beda, jadi "potongan Rp sekian" tidak
+        // punya pembagian yang jelas ke tiap komponen. Bundle tetap pakai diskon % saja.
+        abort_if($isBundle && $discNominal > 0, 422, 'Diskon nominal (Rp) belum didukung untuk bundle, pakai diskon (%) saja.');
+
+        DB::transaction(function () use ($validated, $admin, $petugas, $disc, $discNominal, $resep, $isBundle) {
             if ($isBundle) {
                 $this->tambahBundle($validated, $admin, $petugas, $disc);
             } else {
-                $this->tambahBarang($validated, $admin, $petugas, $disc, $resep);
+                $this->tambahBarang($validated, $admin, $petugas, $disc, $resep, $discNominal);
             }
         });
 
@@ -1030,7 +1040,7 @@ class InventoryTrkasirController extends Controller
      * Publik supaya bisa dipanggil modul lain (mis. Cek Darah) yang perlu menambahkan
      * barang/jasa ke draft keranjang kasir tanpa lewat HTTP endpoint AJAX.
      */
-    public function tambahBarang(array $validated, Admin $admin, Admin $petugas, float $disc, string $resep): void
+    public function tambahBarang(array $validated, Admin $admin, Admin $petugas, float $disc, string $resep, float $discNominal = 0.0): void
     {
         $qty = (float) $validated['qty_dtrkasir'];
         $hrgJual = (float) $validated['hrgjual_dtrkasir'];
@@ -1045,7 +1055,10 @@ class InventoryTrkasirController extends Controller
         $barang = Product::find($validated['id_barang']);
         $modal = (float) ($barang->hrgsat_barang ?? 0);
         $komisiPerUnit = $this->komisiPerUnit($barang, $petugas);
-        $hrgDisc = $hrgJual * (1 - ($disc / 100));
+        // disc_nominal: potongan Rp per unit, diterapkan SETELAH disc (%) -- keduanya
+        // boleh dipakai sekaligus. Tidak boleh sampai negatif kalau nominalnya lebih
+        // besar dari harga setelah diskon persen.
+        $hrgDisc = max(0, ($hrgJual * (1 - ($disc / 100))) - $discNominal);
 
         foreach ($alokasi as $a) {
             Batch::create([
@@ -1073,6 +1086,7 @@ class InventoryTrkasirController extends Controller
                     'qty_dtrkasir' => $qtyBaru,
                     'hrgjual_dtrkasir' => $hrgJual,
                     'disc' => $disc,
+                    'disc_nominal' => $discNominal,
                     'modal' => $modal,
                     'profit' => $totalBaru - ($modal * $qtyBaru),
                     'hrgttl_dtrkasir' => $totalBaru,
@@ -1095,6 +1109,7 @@ class InventoryTrkasirController extends Controller
                     'sat_dtrkasir' => $validated['sat_dtrkasir'],
                     'hrgjual_dtrkasir' => $hrgJual,
                     'disc' => $disc,
+                    'disc_nominal' => $discNominal,
                     'modal' => $modal,
                     'profit' => $total - ($modal * $a['qty']),
                     'hrgttl_dtrkasir' => $total,
@@ -1254,7 +1269,7 @@ class InventoryTrkasirController extends Controller
                     ->where('id_barang', $detail->id_barang)->increment('stok_barang', abs($delta)));
             }
 
-            $hrgDisc = $detail->hrgjual_dtrkasir * (1 - ($detail->disc / 100));
+            $hrgDisc = max(0, ($detail->hrgjual_dtrkasir * (1 - ($detail->disc / 100))) - $detail->disc_nominal);
             $totalBaru = round($qtyBaru * $hrgDisc);
 
             $detail->update([
@@ -1351,6 +1366,7 @@ class InventoryTrkasirController extends Controller
             'sat_dtrkasir' => $row->sat_dtrkasir,
             'hrgjual_dtrkasir' => $row->hrgjual_dtrkasir,
             'disc' => $row->disc,
+            'disc_nominal' => $row->disc_nominal,
             'modal' => $row->modal,
             'profit' => $row->profit,
             'hrgttl_dtrkasir' => $row->hrgttl_dtrkasir,
@@ -1392,6 +1408,7 @@ class InventoryTrkasirController extends Controller
                 'hrgjual_dtrkasir' => $row->hrgjual_dtrkasir,
                 'hrgttl_dtrkasir' => $row->hrgttl_dtrkasir,
                 'disc' => $row->disc,
+                'disc_nominal' => $row->disc_nominal,
                 'resep' => $row->resep,
                 'modal' => $row->modal,
                 'profit' => $row->profit,
@@ -1897,7 +1914,7 @@ class InventoryTrkasirController extends Controller
             }
 
             $printRows[] = [
-                'nm' => $row->nmbrg_dtrkasir,
+                'nm' => $this->appendDiscNominalNote($row->nmbrg_dtrkasir, (float) $row->disc_nominal),
                 'qty' => $row->qty_dtrkasir,
                 'sat' => $row->sat_dtrkasir,
                 'harga' => $row->hrgjual_dtrkasir,
@@ -2003,8 +2020,13 @@ class InventoryTrkasirController extends Controller
         }
 
         $subtotal = $detailRows->sum('hrgttl_dtrkasir');
-        $disc = $subtotal > 0 ? (($subtotal - $trkasir->ttl_trkasir) / $subtotal) * 100 : 0;
-        $discTampil = number_format($disc, 1, ',', '.') . '%';
+        // Diskon Faktur (diskon1 %, diskon2 Rp) -- ditampilkan apa adanya sesuai yang
+        // diinput kasir saat checkout, BUKAN dihitung ulang dari selisih subtotal vs
+        // total (cara lama itu keliru memasukkan redeem poin sebagai "diskon" dan
+        // membulatkan diskon nominal jadi persentase yang menyesatkan, mis. diskon
+        // Rp 2.500 ditampilkan sebagai "4,1%"). Diskon per item (kolom Disc(%) di
+        // baris item) tetap terpisah, dibaca dari $pr['disc'] masing-masing baris.
+        $discTampil = $this->formatDiskonFaktur((float) $trkasir->diskon1, (float) $trkasir->diskon2);
 
         $lineY = $pdf->GetY() + 0.06;
         $pdf->Line(0.2, $lineY, 4.8, $lineY);
@@ -2089,6 +2111,39 @@ class InventoryTrkasirController extends Controller
         ];
 
         return substr($tanggal, 8, 2) . ' ' . ($bulan[(int) substr($tanggal, 5, 2)] ?? '') . ' ' . substr($tanggal, 0, 4);
+    }
+
+    /**
+     * Kolom Disc(%) di struk/invoice sempit -- tidak cukup muat "persen + nominal"
+     * sekaligus tanpa tabrakan dengan kolom Harga/Jml di sebelahnya (lihat keluhan user
+     * 2026-12-25, screenshot overlap). Diskon nominal (Rp) karena itu ditambahkan sebagai
+     * catatan di NAMA barang (area lebar, sudah mendukung wrap 2 baris via
+     * wrapReceiptText()/mb_substr()), bukan di kolom Disc -- yang tetap hanya menampilkan
+     * persen, sama seperti sebelum fitur diskon nominal ada.
+     */
+    private function appendDiscNominalNote(string $nama, float $discNominal): string
+    {
+        return $discNominal > 0 ? $nama . ' (disc Rp' . $this->formatRupiah($discNominal) . ')' : $nama;
+    }
+
+    /**
+     * Teks Diskon Faktur (diskon total transaksi) untuk struk/invoice -- diskon1 (%)
+     * dan diskon2 (Rp) ditampilkan apa adanya sesuai yang diisi kasir, bukan digabung
+     * jadi satu angka persentase hasil hitung mundur dari subtotal vs total.
+     */
+    private function formatDiskonFaktur(float $diskon1, float $diskon2): string
+    {
+        $bagian = [];
+
+        if ($diskon1 > 0) {
+            $bagian[] = number_format($diskon1, 1, ',', '.') . '%';
+        }
+
+        if ($diskon2 > 0) {
+            $bagian[] = 'Rp' . $this->formatRupiah($diskon2);
+        }
+
+        return $bagian ? implode(' + ', $bagian) : '-';
     }
 
     private function formatRupiah($angka): string
@@ -2342,7 +2397,7 @@ class InventoryTrkasirController extends Controller
             $edt = $row->exp_date ? $row->exp_date->format('m-Y') : '-';
             $pdf->SetX(0.6);
 
-            $nama = (string) $row->nmbrg_dtrkasir;
+            $nama = $this->appendDiscNominalNote((string) $row->nmbrg_dtrkasir, (float) $row->disc_nominal);
             $text1 = mb_substr($nama, 0, 37);
             $text2 = mb_substr($nama, 37, 72);
             $panjangNama = mb_strlen($nama);

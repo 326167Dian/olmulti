@@ -19,6 +19,7 @@ class TrkasirDetailHist extends Model
         'sat_dtrkasir',
         'hrgjual_dtrkasir',
         'disc',
+        'disc_nominal',
         'modal',
         'profit',
         'hrgttl_dtrkasir',

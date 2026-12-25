@@ -11,7 +11,7 @@
                 <th>Batch</th>
                 <th>Exp</th>
                 <th>Harga</th>
-                <th>Disc%</th>
+                <th>Disc</th>
                 <th>Total</th>
                 <th style="width:100px">Resep</th>
                 <th>Aksi</th>
@@ -30,7 +30,11 @@
                     <td>{{ $row->no_batch }}</td>
                     <td>{{ $row->exp_date?->format('Y-m-d') }}</td>
                     <td class="text-end">{{ number_format($row->hrgjual_dtrkasir, 0, ',', '.') }}</td>
-                    <td class="text-end">{{ $row->disc }}</td>
+                    <td class="text-end">
+                        @if ($row->disc > 0) {{ rtrim(rtrim(number_format($row->disc, 1, ',', '.'), '0'), ',') }}% @endif
+                        @if ($row->disc_nominal > 0) Rp{{ number_format($row->disc_nominal, 0, ',', '.') }} @endif
+                        @if ($row->disc <= 0 && $row->disc_nominal <= 0) 0 @endif
+                    </td>
                     <td class="text-end total-cell">{{ number_format($row->hrgttl_dtrkasir, 0, ',', '.') }}</td>
                     <td>
                         <select class="form-select form-select-sm inline-resep">
@@ -57,13 +61,14 @@
                 id="subtotalDisplay" value="{{ number_format($subtotal, 0, ',', '.') }}" readonly>
         </div>
         <div class="mb-2">
-            <label class="form-label fw-bold">Diskon (% &amp; Nominal)</label>
+            <label class="form-label fw-bold">Diskon Faktur -- Seluruh Transaksi (% &amp; Nominal)</label>
             <div class="input-group">
                 <span class="input-group-text">%</span>
                 <input type="number" class="form-control text-end" id="diskon1" value="0" min="0" max="100">
                 <span class="input-group-text">Rp</span>
                 <input type="text" class="form-control text-end" id="diskon2" value="0">
             </div>
+            <small class="form-text text-muted">Untuk diskon satu barang saja, isi "Diskon Item Ini" saat menambah barang ke keranjang, bukan di sini.</small>
         </div>
         <div class="mb-2">
             <label class="form-label fw-bold">Jumlah Bayar</label>
