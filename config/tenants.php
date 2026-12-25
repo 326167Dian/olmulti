@@ -37,6 +37,13 @@ $tenants = [
         'username' => env('TENANT_APOTEKERHESTI_USERNAME'),
         'password' => env('TENANT_APOTEKERHESTI_PASSWORD'),
     ],
+        'apotekfarriz.mysifafast.my.id' => [
+        'key' => 'apotekfarriz',
+        'name' => 'Apotek Farriz',
+        'database' => env('TENANT_APOTEKFARRIZ_DATABASE'),
+        'username' => env('TENANT_APOTEKFARRIZ_USERNAME'),
+        'password' => env('TENANT_APOTEKFARRIZ_PASSWORD'),
+    ],
 
 ];
 
