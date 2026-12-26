@@ -76,6 +76,14 @@ $tenants = [
         'username' => env('TENANT_SENDANGBENING_USERNAME'),
         'password' => env('TENANT_SENDANGBENING_PASSWORD'),
     ],
+    
+        'sumbersarasjabon.mysifafast.my.id' => [
+        'key' => 'sumbersarasjabon',
+        'name' => 'Apotek Sumber Saras Jabon',
+        'database' => env('TENANT_SARASJABON_DATABASE'),
+        'username' => env('TENANT_SARASJABON_USERNAME'),
+        'password' => env('TENANT_SARASJABON_PASSWORD'),
+    ],
 
 ];
 
