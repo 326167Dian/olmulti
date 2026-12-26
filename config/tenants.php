@@ -107,6 +107,14 @@ $tenants = [
         'password' => env('TENANT_PODOENGGAL_PASSWORD'),
     ],
 
+        'berkahwaras.mysifafast.my.id' => [
+        'key' => 'berkahwaras',
+        'name' => 'Apotek Berkah Waras',
+        'database' => env('TENANT_BERKAHWARAS_DATABASE'),
+        'username' => env('TENANT_BERKAHWARAS_USERNAME'),
+        'password' => env('TENANT_BERKAHWARAS_PASSWORD'),
+    ],
+
 ];
 
 // Tenant contoh untuk development lokal (hosts file: 127.0.0.1 apotek1.mysifa.test).
