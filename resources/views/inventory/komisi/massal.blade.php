@@ -9,8 +9,8 @@
         </div>
         <div class="card-body">
             <a class="btn btn-sm btn-danger mb-2" href="{{ route('inventory.komisi.index') }}">Kembali</a>
-            <p class="text-muted small">Barang yang tampil: stok &gt; 0 dan margin (Harga Jual - Harga Beli) / Harga Beli
-                &gt; 50%. Isi Komisi langsung tersimpan otomatis.</p>
+            <p class="text-muted small">Barang yang tampil: stok &gt; 0 dan Harga Jual &gt; Harga Beli. Isi Komisi
+                langsung tersimpan otomatis.</p>
 
             <table id="example1" class="table table-auto table-sm table-bordered table-striped w-100">
                 <thead>

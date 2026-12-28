@@ -49,8 +49,7 @@ class InventoryKomisiController extends Controller
         abort_unless(Auth::guard('admin')->user()->isPemilik(), 403, 'Hanya pemilik yang dapat mengatur komisi.');
 
         $barang = Product::where('stok_barang', '>', 0)
-            ->where('hrgsat_barang', '>', 0)
-            ->whereRaw('(hrgjual_barang - hrgsat_barang) / hrgsat_barang > 0.5')
+            ->whereColumn('hrgjual_barang', '>', 'hrgsat_barang')
             ->orderBy('nm_barang')
             ->get();
 
