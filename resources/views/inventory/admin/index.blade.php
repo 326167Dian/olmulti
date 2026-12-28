@@ -2,7 +2,59 @@
 
 @section('header', 'Operator')
 
+@push('css')
+<style>
+    /*
+     * Tabel Operator punya ~38 kolom (fitur per operator) sehingga lebih lebar
+     * dari viewport. .main .content adalah flex item di layout Espire dan
+     * secara default punya min-width:auto (ikut lebar konten anaknya), jadi
+     * width:100% saja tidak cukup -- tabel lebarnya "bocor" ke luar sidebar/
+     * topbar sampai seluruh halaman ikut ber-scroll horizontal. min-width:0
+     * memaksa flex item ini menghormati batas lebarnya sendiri, supaya yang
+     * scroll horizontal cuma DataTables scrollX di bawah, bukan seluruh halaman.
+     */
+    .main, .main .content {
+        min-width: 0;
+    }
+
+    /*
+     * Freeze kolom No/Username/Nama supaya tetap kelihatan saat tabel digeser
+     * ke kanan (tabel punya ~38 kolom fitur). Lebar tiap kolom beku tidak
+     * ditebak lewat CSS -- dihitung & disinkronkan lewat JS (lihat
+     * freezeOperatorColumns() di bawah) karena lebarnya menyesuaikan isi
+     * (nama operator panjang-pendek berbeda-beda).
+     */
+    #tabel-operator_wrapper .freeze-col {
+        position: sticky;
+        z-index: 2;
+    }
+
+    #tabel-operator_wrapper thead .freeze-col {
+        z-index: 3;
+        background-color: #f8f9fa;
+    }
+
+    #tabel-operator_wrapper .freeze-col-3 {
+        box-shadow: 2px 0 3px -1px rgba(0, 0, 0, 0.25);
+    }
+
+    /*
+     * Default Bootstrap table-striped belangnya terlalu tipis (abu-abu
+     * ~5% opacity) utk tabel selebar ini -- diganti biru muda yg lebih
+     * kontras supaya tiap baris jelas bedanya.
+     */
+    #tabel-operator_wrapper table.dataTable > tbody > tr:nth-of-type(odd) > * {
+        background-color: #dbeafe !important;
+    }
+
+    #tabel-operator_wrapper table.dataTable > tbody > tr:nth-of-type(even) > * {
+        background-color: #ffffff !important;
+    }
+</style>
+@endpush
+
 @section('content')
+    @php $permissionGroups = \App\Models\Admin::PERMISSION_GROUPS; @endphp
     <div class="card">
         <div class="card-header">
             <h3 class="card-title">Data Operator</h3>
@@ -14,26 +66,41 @@
             <a class="btn btn-sm btn-info mb-3" href="{{ route('inventory.admin.login-logs') }}">
                 <i class="fas fa-clock"></i> Log Login
             </a>
-            <table id="example1" class="table table-auto table-sm table-bordered table-striped w-100">
+            <table id="tabel-operator" class="table table-auto table-sm table-bordered table-striped w-100">
                 <thead>
                     <tr>
-                        <th>No</th>
-                        <th>Username</th>
-                        <th>Nama</th>
-                        <th>Telp/HP</th>
-                        <th>Level</th>
-                        <th>Blokir</th>
-                        <th>Aksi</th>
+                        <th rowspan="2" class="align-middle freeze-col freeze-col-1">No</th>
+                        <th rowspan="2" class="align-middle freeze-col freeze-col-2">Username</th>
+                        <th rowspan="2" class="align-middle freeze-col freeze-col-3">Nama</th>
+                        <th rowspan="2" class="align-middle">Telp/HP</th>
+                        <th rowspan="2" class="align-middle">Level</th>
+                        @foreach ($permissionGroups as $groupName => $group)
+                            <th colspan="{{ count($group) }}" class="text-center">{{ $groupName }}</th>
+                        @endforeach
+                        <th rowspan="2" class="align-middle">Blokir</th>
+                        <th rowspan="2" class="align-middle">Aksi</th>
+                    </tr>
+                    <tr>
+                        @foreach ($permissionGroups as $group)
+                            @foreach ($group as $label)
+                                <th class="text-center">{{ $label }}</th>
+                            @endforeach
+                        @endforeach
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($admins as $index => $row)
                         <tr>
-                            <td>{{ $index + 1 }}</td>
-                            <td>{{ $row->username }}</td>
-                            <td>{{ $row->nama_lengkap }}</td>
+                            <td class="freeze-col freeze-col-1">{{ $index + 1 }}</td>
+                            <td class="freeze-col freeze-col-2">{{ $row->username }}</td>
+                            <td class="freeze-col freeze-col-3">{{ $row->nama_lengkap }}</td>
                             <td>{{ $row->no_telp }}</td>
                             <td>{{ ucfirst($row->akses_level) }}</td>
+                            @foreach ($permissionGroups as $group)
+                                @foreach ($group as $column => $label)
+                                    <td class="text-center">{{ strtoupper((string) ($row->{$column} ?? 'N')) === 'Y' ? 'Y' : 'N' }}</td>
+                                @endforeach
+                            @endforeach
                             <td>
                                 <span class="badge {{ $row->blokir == 'Y' ? 'bg-danger' : 'bg-success' }}">{{ $row->blokir }}</span>
                             </td>
@@ -68,3 +135,55 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+<script>
+    $(function() {
+        var dt = $('#tabel-operator').DataTable({
+            scrollX: true,
+            autoWidth: false
+        });
+
+        // DataTables scrollX memecah tabel jadi dua <table> terpisah
+        // (.dataTables_scrollHead utk thead, .dataTables_scrollBody utk
+        // tbody) yang lebar kolomnya disinkronkan otomatis oleh DataTables --
+        // makanya offset "left" cukup dihitung sekali dari header lalu
+        // diterapkan ke kedua tabel itu lewat class, bukan per elemen.
+        function freezeOperatorColumns() {
+            var $wrapper = $('#tabel-operator_wrapper');
+            var $headCells = $wrapper.find('.dataTables_scrollHead thead tr:first th.freeze-col');
+            var offsets = [];
+            var left = 0;
+            $headCells.each(function() {
+                offsets.push(left);
+                left += $(this).outerWidth();
+            });
+
+            $wrapper.find('.freeze-col-1').css('left', offsets[0]);
+            $wrapper.find('.freeze-col-2').css('left', offsets[1]);
+            $wrapper.find('.freeze-col-3').css('left', offsets[2]);
+
+            // Kolom beku butuh background solid (bukan transparan), kalau
+            // tidak teks kolom yang digeser di belakangnya akan tembus
+            // pandang/numpuk di atas kolom beku. Bootstrap table-striped
+            // menaruh warna belang itu di tiap <td> (lewat selector
+            // "tr:nth-of-type(odd) > *"), BUKAN di elemen <tr>-nya -- jadi
+            // warnanya diambil dari salah satu <td> biasa (bukan freeze-col)
+            // di baris yang sama, bukan dari <tr> (yang transparan).
+            $wrapper.find('.dataTables_scrollBody tbody tr').each(function() {
+                var $row = $(this);
+                var $referenceCell = $row.children('td').not('.freeze-col').first();
+                var bg = $referenceCell.length ? window.getComputedStyle($referenceCell[0]).backgroundColor : '';
+                if (!bg || bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent') {
+                    bg = '#fff';
+                }
+                $row.find('.freeze-col').css('background-color', bg);
+            });
+        }
+
+        dt.on('draw.dt', freezeOperatorColumns);
+        $(window).on('resize', freezeOperatorColumns);
+        freezeOperatorColumns();
+    });
+</script>
+@endpush
