@@ -70,6 +70,9 @@ class Admin extends Authenticatable
             // Data Master (menu Pelanggan).
             'neraca' => 'Neraca Laba Rugi',
             'lapstokopname' => 'Stok Opname',
+            // Flag BARU (migration add_lprakobat_flag_to_admin_table) -- fitur baru,
+            // bukan porting dari legacy. Lihat InventoryLprakobatController.
+            'lprakobat' => 'Penjualan per Rak Obat',
         ],
     ];
 
@@ -113,6 +116,7 @@ class Admin extends Authenticatable
         'neraca',
         'lapstokopname',
         'lapbatch',
+        'lprakobat',
         'komisi',
         'kartustok',
         'catatan',

@@ -968,6 +968,16 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.
         Route::post('/tampil', [\App\Http\Controllers\InventoryLapbatchController::class, 'tampil'])->name('tampil');
     });
 
+    // Laporan > Penjualan per Rak Obat (flag BARU lprakobat -- fitur baru, bukan
+    // porting dari legacy, lihat catatan kelas InventoryLprakobatController).
+    // Filter tanggal/shift/petugas konsepnya sama persis dengan Laporan > Penjualan
+    // (lpkasir) di atas.
+    Route::prefix('lprakobat')->middleware('inventory.module:lprakobat')->name('lprakobat.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\InventoryLprakobatController::class, 'index'])->name('index');
+        Route::get('/tampil', [\App\Http\Controllers\InventoryLprakobatController::class, 'tampil'])->name('tampil');
+        Route::get('/excel', [\App\Http\Controllers\InventoryLprakobatController::class, 'excel'])->name('excel');
+    });
+
     // Laporan > Komisi Pegawai & Evaluasi Pegawai -- TIDAK digerbang lewat
     // middleware inventory.module:x standar (tidak ada 1 kolom flag yang cocok
     // untuk keduanya, lihat catatan kelas masing-masing controller); setiap
