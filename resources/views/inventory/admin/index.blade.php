@@ -98,7 +98,13 @@
                             <td>{{ ucfirst($row->akses_level) }}</td>
                             @foreach ($permissionGroups as $group)
                                 @foreach ($group as $column => $label)
-                                    <td class="text-center">{{ strtoupper((string) ($row->{$column} ?? 'N')) === 'Y' ? 'Y' : 'N' }}</td>
+                                    @php $fiturVal = strtoupper((string) ($row->{$column} ?? 'N')) === 'Y' ? 'Y' : 'N'; @endphp
+                                    <td class="text-center">
+                                        <span class="badge toggle-fitur {{ $fiturVal === 'Y' ? 'bg-success' : 'bg-danger' }}"
+                                            role="button" style="cursor:pointer;" title="Klik untuk ubah"
+                                            data-id-admin="{{ $row->id_admin }}" data-column="{{ $column }}"
+                                            data-value="{{ $fiturVal }}">{{ $fiturVal }}</span>
+                                    </td>
                                 @endforeach
                             @endforeach
                             <td>
@@ -184,6 +190,49 @@
         dt.on('draw.dt', freezeOperatorColumns);
         $(window).on('resize', freezeOperatorColumns);
         freezeOperatorColumns();
+
+        // Inline editing: klik badge Y/N di kolom fitur (Operator, Pengaturan, dst)
+        // langsung PUT ke server & update tampilan, tanpa reload halaman.
+        var toggleFiturUrlTemplate = "{{ route('inventory.admin.toggle-fitur', ['admin' => '__ID__']) }}";
+
+        $('#tabel-operator_wrapper').on('click', '.toggle-fitur', function() {
+            var $badge = $(this);
+            if ($badge.hasClass('is-saving')) return;
+
+            var idAdmin = $badge.data('id-admin');
+            var column = $badge.data('column');
+            var newValue = $badge.data('value') === 'Y' ? 'N' : 'Y';
+            var url = toggleFiturUrlTemplate.replace('__ID__', idAdmin);
+
+            $badge.addClass('is-saving').css('opacity', 0.5);
+
+            $.ajax({
+                url: url,
+                method: 'PUT',
+                data: {
+                    _token: '{{ csrf_token() }}',
+                    column: column,
+                    value: newValue
+                },
+                success: function(resp) {
+                    $badge.data('value', resp.value)
+                        .text(resp.value)
+                        .toggleClass('bg-success', resp.value === 'Y')
+                        .toggleClass('bg-danger', resp.value === 'N');
+                },
+                error: function(xhr) {
+                    var msg = 'Gagal menyimpan perubahan.';
+                    try {
+                        var parsed = JSON.parse(xhr.responseText);
+                        if (parsed && parsed.message) msg = parsed.message;
+                    } catch (e) {}
+                    alert(msg);
+                },
+                complete: function() {
+                    $badge.removeClass('is-saving').css('opacity', 1);
+                }
+            });
+        });
     });
 </script>
 @endpush

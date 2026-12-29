@@ -119,6 +119,30 @@ class InventoryAdminController extends Controller
         return redirect()->route('inventory.admin.index')->with('success', 'Operator berhasil diperbarui.');
     }
 
+    /**
+     * Toggle satu kolom fitur (Y/N) dari tabel Operator (AJAX, inline editing) --
+     * dipakai sel badge Y/N di kolom-kolom PERMISSION_GROUPS pada
+     * inventory.admin.index, supaya tidak perlu buka halaman Edit Operator
+     * untuk sekadar mengubah satu izin.
+     */
+    public function toggleFitur(Request $request, Admin $admin)
+    {
+        $this->authorizePemilik();
+
+        $validColumns = collect(Admin::PERMISSION_GROUPS)
+            ->flatMap(fn ($group) => array_keys($group))
+            ->all();
+
+        $validated = $request->validate([
+            'column' => ['required', 'string', Rule::in($validColumns)],
+            'value' => ['required', 'in:Y,N'],
+        ]);
+
+        $admin->update([$validated['column'] => $validated['value']]);
+
+        return response()->json(['status' => 'ok', 'column' => $validated['column'], 'value' => $validated['value']]);
+    }
+
     public function destroy(Admin $admin)
     {
         $this->authorizePemilik();

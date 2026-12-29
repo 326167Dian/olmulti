@@ -340,6 +340,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.
         Route::get('/login-logs', [InventoryAdminController::class, 'loginLogs'])->name('login-logs');
         Route::get('/{admin}/edit', [InventoryAdminController::class, 'edit'])->name('edit');
         Route::put('/{admin}', [InventoryAdminController::class, 'update'])->name('update');
+        Route::put('/{admin}/toggle-fitur', [InventoryAdminController::class, 'toggleFitur'])->name('toggle-fitur');
         Route::delete('/{admin}', [InventoryAdminController::class, 'destroy'])->name('destroy');
     });
 
