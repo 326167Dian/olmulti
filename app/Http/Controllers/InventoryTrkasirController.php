@@ -339,11 +339,17 @@ class InventoryTrkasirController extends Controller
      * "Total Komisi per Produk ..." -- marquee kedua di trkasir.php legacy, muncul
      * HANYA untuk admin ber-level petugas dengan flag `komisi='Y'` (pemilik tidak
      * pernah melihat ini, mengikuti persis `$_SESSION['komisi']=='Y' &&
-     * $_SESSION['level']=='petugas'`). Dihitung dari `trkasir_detail.komisi` (kolom
-     * total per baris, sudah dikalikan qty saat disimpan -- lihat catatan
-     * InventoryLapkomisiController) milik admin yang login (`idadmin`, BUKAN nama)
-     * untuk bulan berjalan -- inilah komisi produk per-item yang sesungguhnya
-     * berjalan buat petugas, beda dari komisi global di atas.
+     * $_SESSION['level']=='petugas'`). Dihitung dari `komisi_pegawai.ttl_komisi`
+     * (total per baris, SUDAH dikalikan qty, lihat sesuaikanKomisi() di atas) milik
+     * admin yang login (`id_admin`, BUKAN nama) untuk bulan berjalan -- inilah
+     * komisi produk per-item yang sesungguhnya berjalan buat petugas, beda dari
+     * komisi global di atas.
+     *
+     * Bug diperbaiki 2026-12-29 (lihat juga InventoryLapkomisiController): versi
+     * sebelumnya men-SUM `trkasir_detail.komisi` langsung berdasarkan asumsi keliru
+     * bahwa kolom itu sudah berisi total per baris -- padahal kolom itu HANYA
+     * rate per unit (lihat poin "Komisi kuadrat" di doc-block kelas ini), sehingga
+     * baris dengan qty > 1 under-count.
      */
     private function komisiProdukMarquee(?Admin $admin): ?string
     {
@@ -354,11 +360,11 @@ class InventoryTrkasirController extends Controller
         $awalBulan = now()->startOfMonth()->toDateString();
         $hariIni = now()->toDateString();
 
-        $totalKomisi = (float) TrkasirDetail::query()
-            ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
-            ->where('trkasir_detail.idadmin', $admin->id_admin)
+        $totalKomisi = (float) KomisiPegawai::query()
+            ->join('trkasir', 'trkasir.kd_trkasir', '=', 'komisi_pegawai.kd_trkasir')
+            ->where('komisi_pegawai.id_admin', $admin->id_admin)
             ->whereBetween('trkasir.tgl_trkasir', [$awalBulan, $hariIni])
-            ->sum('trkasir_detail.komisi');
+            ->sum('komisi_pegawai.ttl_komisi');
 
         return 'Total Komisi per Produk ' . $admin->nama_lengkap . ' Rp. ' . number_format($totalKomisi, 0, ',', '.');
     }

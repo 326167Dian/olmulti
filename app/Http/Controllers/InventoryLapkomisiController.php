@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Admin;
 use App\Models\KomisiGlobal;
+use App\Models\KomisiPegawai;
 use App\Models\Setheader;
 use App\Models\TrkasirDetail;
 use Illuminate\Http\Request;
@@ -35,12 +36,20 @@ class InventoryLapkomisiController extends Controller
      * PER admin aktif (jumlah komisi produk, total omzet transaksi) -- diganti 2
      * query `GROUP BY` sekali untuk SEMUA admin sekaligus, digabung di PHP.
      *
-     * Formula (dari source, tidak diubah): Komisi Produk = SUM(trkasir_detail.komisi)
-     * WHERE idadmin=X pada rentang tanggal (nilai yang SUDAH dihitung & disimpan
-     * saat baris keranjang dibuat, lihat catatan komisi di InventoryTrkasirController
-     * -- laporan ini murni membaca ulang). Komisi Global = SUM(trkasir.ttl_trkasir)
-     * WHERE petugas=nama_lengkap pada rentang tanggal, dikali persentase
-     * `komisiglobal` yang sedang berstatus 'ON' (0% kalau tidak ada baris aktif).
+     * Formula: Komisi Produk = SUM(komisi_pegawai.ttl_komisi) WHERE id_admin=X pada
+     * rentang tanggal (join ke trkasir lewat kd_trkasir untuk filter tgl_trkasir).
+     * Komisi Global = SUM(trkasir.ttl_trkasir) WHERE petugas=nama_lengkap pada
+     * rentang tanggal, dikali persentase `komisiglobal` yang sedang berstatus 'ON'
+     * (0% kalau tidak ada baris aktif).
+     *
+     * Bug diperbaiki 2026-12-29: sebelumnya formula ini men-SUM
+     * `trkasir_detail.komisi` langsung. Kolom itu HANYA menyimpan rate komisi PER
+     * UNIT (lihat doc-block kelas InventoryTrkasirController, poin "Komisi
+     * kuadrat") -- baris dengan qty > 1 jadi under-count (laporan menampilkan rate
+     * per unit, bukan total baris). Total yang benar (rate x qty) sudah dihitung &
+     * disimpan di `komisi_pegawai.ttl_komisi` sejak baris keranjang dibuat
+     * (lihat sesuaikanKomisi() di InventoryTrkasirController) -- laporan ini
+     * sekarang membaca ulang nilai itu, bukan menghitung ulang dari rate.
      */
     public function index()
     {
@@ -85,10 +94,10 @@ class InventoryLapkomisiController extends Controller
 
         $rows = TrkasirDetail::query()
             ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
-            ->where('trkasir_detail.idadmin', $validated['id'])
-            ->where('trkasir_detail.komisi', '!=', 0)
+            ->join('komisi_pegawai', 'komisi_pegawai.id_dtrkasir', '=', 'trkasir_detail.id_dtrkasir')
+            ->where('komisi_pegawai.id_admin', $validated['id'])
             ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
-            ->select('trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi')
+            ->select('trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi', 'komisi_pegawai.ttl_komisi')
             ->get();
 
         return view('inventory.lapkomisi.detail', [
@@ -97,7 +106,7 @@ class InventoryLapkomisiController extends Controller
             'tglAwal' => $validated['tgl_awal'],
             'tglAkhir' => $validated['tgl_akhir'],
             'rows' => $rows,
-            'total' => $rows->sum('komisi'),
+            'total' => $rows->sum('ttl_komisi'),
         ]);
     }
 
@@ -119,10 +128,10 @@ class InventoryLapkomisiController extends Controller
 
         $rows = TrkasirDetail::query()
             ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
-            ->where('trkasir_detail.idadmin', $validated['id'])
-            ->where('trkasir_detail.komisi', '!=', 0)
+            ->join('komisi_pegawai', 'komisi_pegawai.id_dtrkasir', '=', 'trkasir_detail.id_dtrkasir')
+            ->where('komisi_pegawai.id_admin', $validated['id'])
             ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
-            ->select('trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi')
+            ->select('trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi', 'komisi_pegawai.ttl_komisi')
             ->get();
 
         return view('inventory.lapkomisi.detail-cetak', [
@@ -130,19 +139,19 @@ class InventoryLapkomisiController extends Controller
             'tglAwal' => $validated['tgl_awal'],
             'tglAkhir' => $validated['tgl_akhir'],
             'rows' => $rows,
-            'total' => $rows->sum('komisi'),
+            'total' => $rows->sum('ttl_komisi'),
             'setheader' => Setheader::first(),
         ]);
     }
 
     private function hitungRekap(string $tglAwal, string $tglAkhir)
     {
-        $komisiProduk = TrkasirDetail::query()
-            ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
+        $komisiProduk = KomisiPegawai::query()
+            ->join('trkasir', 'trkasir.kd_trkasir', '=', 'komisi_pegawai.kd_trkasir')
             ->whereBetween('trkasir.tgl_trkasir', [$tglAwal, $tglAkhir])
-            ->groupBy('trkasir_detail.idadmin')
-            ->selectRaw('trkasir_detail.idadmin, SUM(trkasir_detail.komisi) as total')
-            ->pluck('total', 'idadmin');
+            ->groupBy('komisi_pegawai.id_admin')
+            ->selectRaw('komisi_pegawai.id_admin, SUM(komisi_pegawai.ttl_komisi) as total')
+            ->pluck('total', 'id_admin');
 
         $omzetPerPetugas = DB::table('trkasir')
             ->whereBetween('tgl_trkasir', [$tglAwal, $tglAkhir])

@@ -134,8 +134,8 @@
                     <td class="center">{{ $i + 1 }}</td>
                     <td>{{ $r->nmbrg_dtrkasir }}</td>
                     <td class="center">{{ $r->qty_dtrkasir }}</td>
-                    <td class="num">Rp. {{ number_format($r->qty_dtrkasir > 0 ? $r->komisi / $r->qty_dtrkasir : 0, 0, ',', '.') }}</td>
                     <td class="num">Rp. {{ number_format((float) $r->komisi, 0, ',', '.') }}</td>
+                    <td class="num">Rp. {{ number_format((float) $r->ttl_komisi, 0, ',', '.') }}</td>
                 </tr>
             @empty
                 <tr>
