@@ -98,13 +98,21 @@ class InventoryLabapenjualanController extends Controller
             $pdf->Cell(0.5, 0.4, ': ', 0, 0, 'L');
             $pdf->Cell(5, 0.4, (string) $no, 0, 1, 'L');
 
-            $pdf->Cell(3, 0.4, 'Nama Pelanggan', 0, 0, 'L');
+            $pdf->Cell(3, 0.4, 'Pelanggan', 0, 0, 'L');
             $pdf->Cell(0.5, 0.4, ': ', 0, 0, 'L');
             $pdf->Cell(5, 0.4, (string) $trx->nm_pelanggan, 0, 1, 'L');
 
             $pdf->Cell(3, 0.4, 'Kode Transaksi', 0, 0, 'L');
             $pdf->Cell(0.5, 0.4, ': ', 0, 0, 'L');
             $pdf->Cell(5, 0.4, $trx->kd_trkasir, 0, 1, 'L');
+
+            $pdf->Cell(3, 0.4, 'Tanggal Transaksi', 0, 0, 'L');
+            $pdf->Cell(0.5, 0.4, ': ', 0, 0, 'L');
+            $pdf->Cell(5, 0.4, $trx->waktu_trx?->translatedFormat('d-F-Y H:i:s') ?? $this->tglIndo((string) $trx->tgl_trkasir), 0, 1, 'L');
+
+            $pdf->Cell(3, 0.4, 'Petugas Shift', 0, 0, 'L');
+            $pdf->Cell(0.5, 0.4, ': ', 0, 0, 'L');
+            $pdf->Cell(5, 0.4, trim((string) $trx->petugas) . ' (' . $this->shiftLabel((int) $trx->shift) . ')', 0, 1, 'L');
 
             $pdf->Cell(3, 0.4, 'Metode Bayar', 0, 0, 'L');
             $pdf->Cell(0.5, 0.4, ': ', 0, 0, 'L');
@@ -241,5 +249,20 @@ class InventoryLabapenjualanController extends Controller
         }
 
         return number_format((float) $angka, 0, ',', '.');
+    }
+
+    /**
+     * Label shift untuk baris "Petugas Shift" di PDF -- mengikuti konvensi
+     * trkasir.shift yang sama dipakai InventoryTrkasirController (CASE WHEN
+     * shift_label: 1=Pagi, 2=Siang, 3=Malam).
+     */
+    private function shiftLabel(int $shift): string
+    {
+        return match ($shift) {
+            1 => 'pagi',
+            2 => 'siang',
+            3 => 'malam',
+            default => (string) $shift,
+        };
     }
 }

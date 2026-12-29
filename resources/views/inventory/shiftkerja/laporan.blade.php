@@ -16,7 +16,7 @@
 
         body {
             font-family: Arial, Helvetica, sans-serif;
-            font-size: 11px;
+            font-size: 12px;
             color: #000;
             width: 74mm;
             margin: 0 auto;
