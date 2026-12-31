@@ -184,6 +184,18 @@ class InventoryTrkasirController extends Controller
             // lagi ledger `batch`. Ledger batch data migrasi lama tidak lengkap sehingga
             // klik 13-12-2026 menaikkan stok 743 barang (lihat koreksi KOREKSI-141226).
             // `batch` tetap dipakai untuk no_batch/exp_date (FEFO), bukan jumlah stok.
+            //
+            // Diubah 2026-12-31 (insiden tenant inafarma, ~1083 barang sempat
+            // ter-nol/minus karena diklik saat impor riwayat trbmasuk_detail/
+            // trkasir_detail tenant baru belum selesai, DAN karena barang seperti
+            // "Obat Tono" yang stoknya diisi langsung -- bukan lewat transaksi
+            // Barang Masuk -- sama sekali tidak punya baris di kedua tabel
+            // ledger itu): `bt.kdn IS NOT NULL` ditambahkan di WHERE supaya barang
+            // yang TIDAK PUNYA satu baris pun di ledger (LEFT JOIN tidak dapat
+            // pasangan sama sekali) dilewati, bukan ikut ditimpa jadi 0 lewat
+            // COALESCE. Nol hasil hitungan ledger (ada transaksi, nettrx-nya
+            // kebetulan 0) tetap boleh dikoreksi seperti biasa -- yang dikecualikan
+            // HANYA barang yang memang tidak punya jejak ledger sama sekali.
             $join = "
                 LEFT JOIN (
                     -- Stok = total barang masuk - total barang keluar (diubah 2026-12-14).
@@ -197,13 +209,14 @@ class InventoryTrkasirController extends Controller
                 ) bt ON bt.kdn = b.kd_barang
             ";
             $stokBaru = 'COALESCE(bt.nettrx, 0)';
+            $adaLedger = 'bt.kdn IS NOT NULL';
 
             $berubah = DB::select("
                 SELECT b.id_barang, b.kd_barang, b.nm_barang,
                        b.stok_barang AS stok_sebelum, {$stokBaru} AS stok_sesudah
                 FROM barang b
                 {$join}
-                WHERE b.stok_barang <> {$stokBaru}
+                WHERE b.stok_barang <> {$stokBaru} AND {$adaLedger}
             ");
 
             if (empty($berubah)) {
@@ -227,7 +240,7 @@ class InventoryTrkasirController extends Controller
                 UPDATE barang b
                 {$join}
                 SET b.stok_barang = {$stokBaru}
-                WHERE b.stok_barang <> {$stokBaru}
+                WHERE b.stok_barang <> {$stokBaru} AND {$adaLedger}
             "));
 
             return count($berubah);
