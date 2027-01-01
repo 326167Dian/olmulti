@@ -97,7 +97,8 @@ class InventoryLapkomisiController extends Controller
             ->join('komisi_pegawai', 'komisi_pegawai.id_dtrkasir', '=', 'trkasir_detail.id_dtrkasir')
             ->where('komisi_pegawai.id_admin', $validated['id'])
             ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
-            ->select('trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi', 'komisi_pegawai.ttl_komisi')
+            ->select('trkasir.tgl_trkasir', 'trkasir_detail.kd_trkasir', 'trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi', 'komisi_pegawai.ttl_komisi')
+            ->orderBy('trkasir.tgl_trkasir')
             ->get();
 
         return view('inventory.lapkomisi.detail', [
@@ -131,7 +132,8 @@ class InventoryLapkomisiController extends Controller
             ->join('komisi_pegawai', 'komisi_pegawai.id_dtrkasir', '=', 'trkasir_detail.id_dtrkasir')
             ->where('komisi_pegawai.id_admin', $validated['id'])
             ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
-            ->select('trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi', 'komisi_pegawai.ttl_komisi')
+            ->select('trkasir.tgl_trkasir', 'trkasir_detail.kd_trkasir', 'trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.qty_dtrkasir', 'trkasir_detail.komisi', 'komisi_pegawai.ttl_komisi')
+            ->orderBy('trkasir.tgl_trkasir')
             ->get();
 
         return view('inventory.lapkomisi.detail-cetak', [

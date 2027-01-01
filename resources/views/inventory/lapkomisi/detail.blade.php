@@ -16,6 +16,8 @@
                 <thead>
                     <tr>
                         <th width="30" class="text-center">No</th>
+                        <th class="text-center">Tanggal</th>
+                        <th class="text-center">No. Transaksi</th>
                         <th class="text-center">Nama Produk</th>
                         <th class="text-center">Jumlah</th>
                         <th class="text-center">Nilai Komisi</th>
@@ -26,6 +28,8 @@
                     @forelse ($rows as $i => $r)
                         <tr>
                             <td width="30">{{ $i + 1 }}</td>
+                            <td class="text-center">{{ \Illuminate\Support\Carbon::parse($r->tgl_trkasir)->translatedFormat('d-m-Y') }}</td>
+                            <td class="text-center">{{ $r->kd_trkasir }}</td>
                             <td>{{ $r->nmbrg_dtrkasir }}</td>
                             <td class="text-center">{{ $r->qty_dtrkasir }}</td>
                             <td class="text-right">Rp. {{ number_format((float) $r->komisi, 0, ',', '.') }}</td>
@@ -33,13 +37,13 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="text-center">Tidak ada data.</td>
+                            <td colspan="7" class="text-center">Tidak ada data.</td>
                         </tr>
                     @endforelse
                 </tbody>
                 <tfoot style="font-weight:bold; background-color:aqua; font-size:large;">
                     <tr>
-                        <td colspan="4" class="text-right">Total Komisi Produk</td>
+                        <td colspan="6" class="text-right">Total Komisi Produk</td>
                         <td class="text-right">Rp. {{ number_format($total, 0, ',', '.') }}</td>
                     </tr>
                 </tfoot>
