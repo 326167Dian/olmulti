@@ -220,7 +220,16 @@ class InventoryLabapenjualanController extends Controller
         ]);
     }
 
-    /** @return array{rows: \Illuminate\Support\Collection, totalNilaiPenjualan: float, diskon: float, totalNilaiTransaksi: float, labaTanpaDiskon: float, labaSetelahDiskon: float} */
+    /**
+     * "Total" per barang di sini SENGAJA laba (SUM(profit)), bukan omzet penjualan --
+     * beda dari laporan "Penjualan" (lpkasir) yang memang khusus omzet. Diperbaiki
+     * 2027-01-01 atas laporan pengguna: sebelumnya kolom ini memakai
+     * SUM(hrgttl_dtrkasir) (omzet) padahal laporan ini judulnya "Laba Penjualan" --
+     * membingungkan karena angkanya jauh lebih besar dari laba yang sesungguhnya.
+     * Omzet total tetap ada di ringkasan bawah ("Total Nilai Penjualan").
+     *
+     * @return array{rows: \Illuminate\Support\Collection, totalNilaiPenjualan: float, diskon: float, totalNilaiTransaksi: float, labaTanpaDiskon: float, labaSetelahDiskon: float}
+     */
     private function hitungRingkasan(string $tglAwal, string $tglAkhir): array
     {
         $rows = TrkasirDetail::query()
@@ -229,7 +238,7 @@ class InventoryLabapenjualanController extends Controller
             ->groupBy('trkasir_detail.kd_barang', 'trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.sat_dtrkasir')
             ->orderBy('trkasir_detail.nmbrg_dtrkasir')
             ->selectRaw('trkasir_detail.kd_barang, trkasir_detail.nmbrg_dtrkasir, trkasir_detail.sat_dtrkasir,
-                SUM(trkasir_detail.qty_dtrkasir) as qty_total, SUM(trkasir_detail.hrgttl_dtrkasir) as total_harga')
+                SUM(trkasir_detail.qty_dtrkasir) as qty_total, SUM(trkasir_detail.profit) as total_profit')
             ->get();
 
         $totalNilaiPenjualan = (float) TrkasirDetail::query()
@@ -280,7 +289,7 @@ class InventoryLabapenjualanController extends Controller
         $pdf->Cell(8, 0.7, 'Nama Barang', 1, 0, 'L');
         $pdf->Cell(2, 0.7, 'Qty', 1, 0, 'C');
         $pdf->Cell(2, 0.7, 'Satuan', 1, 0, 'C');
-        $pdf->Cell(2, 0.7, 'Total', 1, 1, 'R');
+        $pdf->Cell(2, 0.7, 'Total Laba', 1, 1, 'R');
         $pdf->SetFont('Arial', '', 8);
 
         foreach ($data['rows'] as $i => $row) {
@@ -289,7 +298,7 @@ class InventoryLabapenjualanController extends Controller
             $pdf->Cell(8, 0.5, (string) $row->nmbrg_dtrkasir, 1, 0, 'L');
             $pdf->Cell(2, 0.5, (string) $row->qty_total, 1, 0, 'C');
             $pdf->Cell(2, 0.5, (string) $row->sat_dtrkasir, 1, 0, 'C');
-            $pdf->Cell(2, 0.5, $this->formatRupiah($row->total_harga), 1, 1, 'R');
+            $pdf->Cell(2, 0.5, $this->formatRupiah($row->total_profit), 1, 1, 'R');
         }
 
         $pdf->Ln(0.3);

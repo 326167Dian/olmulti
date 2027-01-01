@@ -19,7 +19,7 @@
                 <th style="text-align:center">Nama Barang</th>
                 <th style="text-align:center">Qty</th>
                 <th style="text-align:center">Satuan</th>
-                <th style="text-align:center">Total</th>
+                <th style="text-align:center">Total Laba</th>
             </tr>
         </thead>
         <tbody>
@@ -30,7 +30,7 @@
                     <td style="width:300px">{{ $row->nmbrg_dtrkasir }}</td>
                     <td style="text-align:center; width:80px">{{ $row->qty_total }}</td>
                     <td style="text-align:center; width:100px">{{ $row->sat_dtrkasir }}</td>
-                    <td style="text-align:right; width:100px">{{ number_format($row->total_harga, 0, ',', '.') }}</td>
+                    <td style="text-align:right; width:100px">{{ number_format($row->total_profit, 0, ',', '.') }}</td>
                 </tr>
             @endforeach
             <tr>
