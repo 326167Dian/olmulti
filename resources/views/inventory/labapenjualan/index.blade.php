@@ -23,7 +23,7 @@
                 </div>
                 <div class="col-md-3">
                     <div class="form-group">
-                        <label>Shift (khusus Cetak PDF)</label>
+                        <label>Shift (khusus Tampil Detail)</label>
                         <select class="form-control" id="shift">
                             <option value="1">Pagi</option>
                             <option value="2">Sore</option>
@@ -34,10 +34,11 @@
                 </div>
             </div>
             <div class="mt-2">
-                <button type="button" class="btn btn-primary" id="btnCetak">Cetak PDF</button>
-                <button type="button" class="btn btn-success" id="btnExcel">Export Excel</button>
+                <button type="button" class="btn btn-primary" id="btnCetak">Tampil Detail</button>
+                <button type="button" class="btn btn-danger" id="btnPdf">Tampil PDF</button>
+                <button type="button" class="btn btn-success" id="btnExcel">Tampil Excel</button>
             </div>
-            <p class="text-muted mt-2 mb-0">Export Excel selalu merangkum seluruh shift pada rentang tanggal (tidak ada filter shift), mengikuti aplikasi lama.</p>
+            <p class="text-muted mt-2 mb-0">Tampil PDF dan Tampil Excel selalu merangkum seluruh shift pada rentang tanggal (tidak ada filter shift), mengikuti aplikasi lama.</p>
         </div>
     </div>
 @endsection
@@ -59,6 +60,14 @@
             shift: document.getElementById('shift').value,
         }).toString();
         window.open("{{ route('inventory.labapenjualan.cetak') }}?" + qs, '_blank');
+    });
+    document.getElementById('btnPdf').addEventListener('click', function() {
+        if (!tanggalValid()) return;
+        var qs = new URLSearchParams({
+            tgl_awal: document.getElementById('tgl_awal').value,
+            tgl_akhir: document.getElementById('tgl_akhir').value,
+        }).toString();
+        window.open("{{ route('inventory.labapenjualan.cetak-ringkasan') }}?" + qs, '_blank');
     });
     document.getElementById('btnExcel').addEventListener('click', function() {
         if (!tanggalValid()) return;

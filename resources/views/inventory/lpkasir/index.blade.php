@@ -45,8 +45,9 @@
                 </div>
             </div>
             <div class="mt-2">
-                <button type="button" class="btn btn-primary" id="btnTampil">Tampil</button>
-                <button type="button" class="btn btn-success" id="btnExcel">Export Excel</button>
+                <button type="button" class="btn btn-primary" id="btnTampil">Tampil Detail</button>
+                <button type="button" class="btn btn-danger" id="btnPdf">Tampil PDF</button>
+                <button type="button" class="btn btn-success" id="btnExcel">Tampil Excel</button>
             </div>
         </div>
     </div>
@@ -108,6 +109,11 @@
         var qs = buildQuery();
         if (qs === null) return;
         window.open("{{ route('inventory.lpkasir.tampil') }}?" + qs, '_blank');
+    });
+    document.getElementById('btnPdf').addEventListener('click', function() {
+        var qs = buildQuery();
+        if (qs === null) return;
+        window.open("{{ route('inventory.lpkasir.cetak') }}?" + qs, '_blank');
     });
     document.getElementById('btnExcel').addEventListener('click', function() {
         var qs = buildQuery();

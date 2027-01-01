@@ -8,6 +8,7 @@ use App\Models\Trkasir;
 use App\Models\TrkasirDetail;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class InventoryLpkasirController extends Controller
 {
@@ -87,6 +88,80 @@ class InventoryLpkasirController extends Controller
             'tglAwal' => $validated['tgl_awal'],
             'tglAkhir' => $validated['tgl_akhir'],
         ]);
+    }
+
+    /**
+     * "Tampil PDF" -- skema data SAMA PERSIS dengan excel() (agregat per kd_barang +
+     * ringkasan per cara bayar + grand total), cuma dirender sebagai PDF (FPDF) alih-alih
+     * HTML berkop .xls, mengikuti konvensi cetak() di controller laporan lain (mis.
+     * InventoryLpbrgmasukController). Ditambahkan 2027-01-01 atas permintaan pengguna.
+     */
+    public function cetak(Request $request)
+    {
+        $validated = $this->validateFilter($request);
+        $shiftArr = $this->resolveShiftArray((int) $validated['shift']);
+        $idUser = $validated['id_user'] ?? null;
+
+        $rows = $this->aggregateByBarang($validated['tgl_awal'], $validated['tgl_akhir'], $shiftArr, $idUser);
+
+        [$breakdown, $grandTotal] = $this->hitungBreakdownCarabayar($shiftArr, $validated['tgl_awal'], $validated['tgl_akhir'], $idUser);
+
+        $shiftLabel = $validated['shift'] < 4 ? $validated['shift'] : implode(',', $shiftArr);
+
+        $pdf = $this->buildCetakPdf($rows, $breakdown, $grandTotal, $shiftLabel, $validated['tgl_awal'], $validated['tgl_akhir']);
+
+        return response($pdf->Output('S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Laporan-Data-Penjualan.pdf"',
+        ]);
+    }
+
+    private function buildCetakPdf($rows, $breakdown, float $grandTotal, $shiftLabel, string $tglAwal, string $tglAkhir): \FPDF
+    {
+        $pdf = new \FPDF('P', 'cm', 'A4');
+        $pdf->SetMargins(1, 1, 1);
+        $pdf->AliasNbPages();
+        $pdf->AddPage();
+
+        $admin = Auth::guard('admin')->user();
+
+        $pdf->SetFont('Arial', 'B', 10);
+        $pdf->Cell(18.5, 0.7, 'LAPORAN DATA PENJUALAN', 0, 1, 'L');
+        $pdf->SetFont('Arial', '', 9);
+        $pdf->Cell(9, 0.5, 'Tanggal Cetak : ' . now()->format('d-m-Y H:i:s'), 0, 0, 'L');
+        $pdf->Cell(9, 0.5, 'Dicetak Oleh : ' . $admin->nama_lengkap, 0, 1, 'L');
+        $pdf->Cell(9, 0.5, 'Periode : ' . $this->tglIndo($tglAwal) . ' - ' . $this->tglIndo($tglAkhir), 0, 1, 'L');
+        $pdf->Ln(0.5);
+
+        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->Cell(1, 0.7, 'No', 1, 0, 'C');
+        $pdf->Cell(3.5, 0.7, 'Kode Barang', 1, 0, 'L');
+        $pdf->Cell(8, 0.7, 'Nama Barang', 1, 0, 'L');
+        $pdf->Cell(2, 0.7, 'Qty', 1, 0, 'C');
+        $pdf->Cell(2, 0.7, 'Satuan', 1, 0, 'C');
+        $pdf->Cell(2, 0.7, 'Total', 1, 1, 'R');
+        $pdf->SetFont('Arial', '', 8);
+
+        foreach ($rows as $i => $row) {
+            $pdf->Cell(1, 0.5, (string) ($i + 1), 1, 0, 'C');
+            $pdf->Cell(3.5, 0.5, (string) $row->kd_barang, 1, 0, 'L');
+            $pdf->Cell(8, 0.5, (string) $row->nmbrg_dtrkasir, 1, 0, 'L');
+            $pdf->Cell(2, 0.5, (string) $row->qty_total, 1, 0, 'C');
+            $pdf->Cell(2, 0.5, (string) $row->sat_dtrkasir, 1, 0, 'C');
+            $pdf->Cell(2, 0.5, $this->formatRupiah($row->total_harga), 1, 1, 'R');
+        }
+
+        $pdf->Ln(0.5);
+        $pdf->SetFont('Arial', 'B', 9);
+        foreach ($breakdown as $b) {
+            $pdf->Cell(18.5, 0.6, 'Pembayaran ' . $b['nm_carabayar'] . ' : Rp. ' . $this->formatRupiah($b['total']), 0, 1, 'L');
+        }
+
+        $pdf->Ln(0.3);
+        $pdf->SetFont('Arial', 'B', 13);
+        $pdf->Cell(18.5, 0.8, 'GRAND TOTAL PENJUALAN SHIFT ' . $shiftLabel . ' : Rp. ' . $this->formatRupiah($grandTotal), 0, 1, 'L');
+
+        return $pdf;
     }
 
     /**
@@ -222,5 +297,24 @@ class InventoryLpkasirController extends Controller
         });
 
         return [$breakdown, $breakdown->sum('total')];
+    }
+
+    private function tglIndo(string $tanggal): string
+    {
+        $bulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+            7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return substr($tanggal, 8, 2) . ' ' . ($bulan[(int) substr($tanggal, 5, 2)] ?? '') . ' ' . substr($tanggal, 0, 4);
+    }
+
+    private function formatRupiah($angka): string
+    {
+        if ($angka === null || $angka === '') {
+            return '0';
+        }
+
+        return number_format((float) $angka, 0, ',', '.');
     }
 }

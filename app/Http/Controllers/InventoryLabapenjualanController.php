@@ -189,9 +189,43 @@ class InventoryLabapenjualanController extends Controller
             'tgl_akhir' => 'required|date',
         ]);
 
+        $data = $this->hitungRingkasan($validated['tgl_awal'], $validated['tgl_akhir']);
+
+        return response()->view('inventory.labapenjualan.excel', $data, 200, [
+            'Content-Type' => 'application/vnd-ms-excel',
+            'Content-Disposition' => 'attachment; filename="Laporan_data_laba_penjualan.xls"',
+        ]);
+    }
+
+    /**
+     * "Tampil PDF" -- skema data SAMA PERSIS dengan excel() (agregat per kd_barang +
+     * ringkasan laba), cuma dirender sebagai PDF (FPDF) alih-alih HTML berkop .xls.
+     * BEDA dari cetak() di atas, yang rincian per-transaksi + profit per baris.
+     * Ditambahkan 2027-01-01 atas permintaan pengguna (konsep sama seperti lpkasir).
+     */
+    public function cetakRingkasan(Request $request)
+    {
+        $validated = $request->validate([
+            'tgl_awal' => 'required|date',
+            'tgl_akhir' => 'required|date',
+        ]);
+
+        $data = $this->hitungRingkasan($validated['tgl_awal'], $validated['tgl_akhir']);
+
+        $pdf = $this->buildRingkasanPdf($data, $validated['tgl_awal'], $validated['tgl_akhir']);
+
+        return response($pdf->Output('S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Laporan-Laba-Penjualan-Ringkasan.pdf"',
+        ]);
+    }
+
+    /** @return array{rows: \Illuminate\Support\Collection, totalNilaiPenjualan: float, diskon: float, totalNilaiTransaksi: float, labaTanpaDiskon: float, labaSetelahDiskon: float} */
+    private function hitungRingkasan(string $tglAwal, string $tglAkhir): array
+    {
         $rows = TrkasirDetail::query()
             ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
-            ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
+            ->whereBetween('trkasir.tgl_trkasir', [$tglAwal, $tglAkhir])
             ->groupBy('trkasir_detail.kd_barang', 'trkasir_detail.nmbrg_dtrkasir', 'trkasir_detail.sat_dtrkasir')
             ->orderBy('trkasir_detail.nmbrg_dtrkasir')
             ->selectRaw('trkasir_detail.kd_barang, trkasir_detail.nmbrg_dtrkasir, trkasir_detail.sat_dtrkasir,
@@ -200,30 +234,78 @@ class InventoryLabapenjualanController extends Controller
 
         $totalNilaiPenjualan = (float) TrkasirDetail::query()
             ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
-            ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
+            ->whereBetween('trkasir.tgl_trkasir', [$tglAwal, $tglAkhir])
             ->sum('trkasir_detail.hrgttl_dtrkasir');
 
         $labaTanpaDiskon = (float) TrkasirDetail::query()
             ->join('trkasir', 'trkasir.kd_trkasir', '=', 'trkasir_detail.kd_trkasir')
-            ->whereBetween('trkasir.tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])
+            ->whereBetween('trkasir.tgl_trkasir', [$tglAwal, $tglAkhir])
             ->sum('trkasir_detail.profit');
 
-        $totalNilaiTransaksi = (float) Trkasir::whereBetween('tgl_trkasir', [$validated['tgl_awal'], $validated['tgl_akhir']])->sum('ttl_trkasir');
+        $totalNilaiTransaksi = (float) Trkasir::whereBetween('tgl_trkasir', [$tglAwal, $tglAkhir])->sum('ttl_trkasir');
 
         $diskon = $totalNilaiPenjualan - $totalNilaiTransaksi;
         $labaSetelahDiskon = $labaTanpaDiskon - $diskon;
 
-        return response()->view('inventory.labapenjualan.excel', [
+        return [
             'rows' => $rows,
             'totalNilaiPenjualan' => $totalNilaiPenjualan,
             'diskon' => $diskon,
             'totalNilaiTransaksi' => $totalNilaiTransaksi,
             'labaTanpaDiskon' => $labaTanpaDiskon,
             'labaSetelahDiskon' => $labaSetelahDiskon,
-        ], 200, [
-            'Content-Type' => 'application/vnd-ms-excel',
-            'Content-Disposition' => 'attachment; filename="Laporan_data_laba_penjualan.xls"',
-        ]);
+        ];
+    }
+
+    private function buildRingkasanPdf(array $data, string $tglAwal, string $tglAkhir): \FPDF
+    {
+        $pdf = new \FPDF('P', 'cm', 'A4');
+        $pdf->SetMargins(1, 1, 1);
+        $pdf->AliasNbPages();
+        $pdf->AddPage();
+
+        $admin = Auth::guard('admin')->user();
+
+        $pdf->SetFont('Arial', 'B', 10);
+        $pdf->Cell(18.5, 0.7, 'LAPORAN LABA PENJUALAN', 0, 1, 'L');
+        $pdf->SetFont('Arial', '', 9);
+        $pdf->Cell(9, 0.5, 'Tanggal Cetak : ' . now()->format('d-m-Y H:i:s'), 0, 0, 'L');
+        $pdf->Cell(9, 0.5, 'Dicetak Oleh : ' . $admin->nama_lengkap, 0, 1, 'L');
+        $pdf->Cell(9, 0.5, 'Periode : ' . $this->tglIndo($tglAwal) . ' - ' . $this->tglIndo($tglAkhir), 0, 1, 'L');
+        $pdf->Ln(0.5);
+
+        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->Cell(1, 0.7, 'No', 1, 0, 'C');
+        $pdf->Cell(3.5, 0.7, 'Kode Barang', 1, 0, 'L');
+        $pdf->Cell(8, 0.7, 'Nama Barang', 1, 0, 'L');
+        $pdf->Cell(2, 0.7, 'Qty', 1, 0, 'C');
+        $pdf->Cell(2, 0.7, 'Satuan', 1, 0, 'C');
+        $pdf->Cell(2, 0.7, 'Total', 1, 1, 'R');
+        $pdf->SetFont('Arial', '', 8);
+
+        foreach ($data['rows'] as $i => $row) {
+            $pdf->Cell(1, 0.5, (string) ($i + 1), 1, 0, 'C');
+            $pdf->Cell(3.5, 0.5, (string) $row->kd_barang, 1, 0, 'L');
+            $pdf->Cell(8, 0.5, (string) $row->nmbrg_dtrkasir, 1, 0, 'L');
+            $pdf->Cell(2, 0.5, (string) $row->qty_total, 1, 0, 'C');
+            $pdf->Cell(2, 0.5, (string) $row->sat_dtrkasir, 1, 0, 'C');
+            $pdf->Cell(2, 0.5, $this->formatRupiah($row->total_harga), 1, 1, 'R');
+        }
+
+        $pdf->Ln(0.3);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(16.5, 0.6, 'Total Nilai Penjualan', 0, 0, 'R');
+        $pdf->Cell(2, 0.6, $this->formatRupiah($data['totalNilaiPenjualan']), 0, 1, 'R');
+        $pdf->Cell(16.5, 0.6, 'Diskon Transaksi', 0, 0, 'R');
+        $pdf->Cell(2, 0.6, $this->formatRupiah($data['diskon']), 0, 1, 'R');
+        $pdf->Cell(16.5, 0.6, 'Total Nilai Transaksi', 0, 0, 'R');
+        $pdf->Cell(2, 0.6, $this->formatRupiah($data['totalNilaiTransaksi']), 0, 1, 'R');
+        $pdf->Cell(16.5, 0.6, 'Laba Tanpa Diskon', 0, 0, 'R');
+        $pdf->Cell(2, 0.6, $this->formatRupiah($data['labaTanpaDiskon']), 0, 1, 'R');
+        $pdf->Cell(16.5, 0.6, 'Laba Setelah Diskon', 0, 0, 'R');
+        $pdf->Cell(2, 0.6, $this->formatRupiah($data['labaSetelahDiskon']), 0, 1, 'R');
+
+        return $pdf;
     }
 
     /** @return int[] */

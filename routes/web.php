@@ -922,6 +922,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.
     Route::prefix('lpkasir')->middleware('inventory.module:lpkasir')->name('lpkasir.')->group(function () {
         Route::get('/', [InventoryLpkasirController::class, 'index'])->name('index');
         Route::get('/tampil', [InventoryLpkasirController::class, 'tampil'])->name('tampil');
+        Route::get('/cetak', [InventoryLpkasirController::class, 'cetak'])->name('cetak');
         Route::get('/excel', [InventoryLpkasirController::class, 'excel'])->name('excel');
         Route::get('/perbandingan', [InventoryLpkasirController::class, 'perbandingan'])->name('perbandingan');
     });
@@ -932,6 +933,7 @@ Route::prefix('inventory')->middleware(['auth:admin', 'admin.active', 'transisi.
     Route::prefix('labapenjualan')->middleware('inventory.module:labapenjualan')->name('labapenjualan.')->group(function () {
         Route::get('/', [InventoryLabapenjualanController::class, 'index'])->name('index');
         Route::get('/cetak', [InventoryLabapenjualanController::class, 'cetak'])->name('cetak');
+        Route::get('/cetak-ringkasan', [InventoryLabapenjualanController::class, 'cetakRingkasan'])->name('cetak-ringkasan');
         Route::get('/excel', [InventoryLabapenjualanController::class, 'excel'])->name('excel');
     });
 
